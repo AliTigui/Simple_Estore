@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+.venv
+**/__pycache__
+**/*.sqlite3
+.env
+test-results
+playwright-report
+mobile/node_modules
+mobile/.expo
+backend/media
+backend/staticfiles

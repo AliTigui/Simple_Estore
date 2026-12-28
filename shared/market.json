@@ -1,0 +1,11 @@
+{
+  "country": "DZ",
+  "currency": "DZD",
+  "currency_fr": "DA",
+  "currency_ar": "د.ج",
+  "locale_fr": "fr-DZ",
+  "locale_ar": "ar-DZ",
+  "timezone": "Africa/Algiers",
+  "phone_prefix": "+213",
+  "contact_email": "bonjour@epure.dz"
+}

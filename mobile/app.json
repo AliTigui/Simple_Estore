@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Épure Algérie",
+    "slug": "epure-store",
+    "scheme": "epure",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#fcfbf8",
+    "icon": "../public/icon-512.png",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "dz.epure.store" },
+    "android": { "package": "dz.epure.store", "edgeToEdgeEnabled": true },
+    "extra": { "supportsRTL": true }
+  }
+}

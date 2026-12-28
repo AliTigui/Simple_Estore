@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Épure Algérie — L'essentiel, simplement",
+  "short_name": "Épure",
+  "description": "Des essentiels intemporels, livrés chez vous en Algérie. Prix en dinars algériens.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f7f3",
+  "theme_color": "#303d32",
+  "lang": "fr",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1, "name_fr": "Le t-shirt essentiel", "name_ar": "التيشيرت الأساسي",
+    "description_fr": "La simplicité a du caractère. Une coupe décontractée, un col rond impeccable et un coton doux qui vous accompagne du matin au soir. Votre nouvel essentiel, tout simplement.",
+    "description_ar": "البساطة عنوان الأناقة. قصة مريحة وياقة مستديرة وقطن ناعم يرافقك طوال اليوم. قطعة أساسية تستحق مكانها في خزانتك.",
+    "category": "tshirts", "gender": "homme", "price": 190, "old_price": 240,
+    "image": "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=85",
+    "colors": [{"name_fr":"Blanc","name_ar":"أبيض","hex":"#f2f0e8"},{"name_fr":"Noir","name_ar":"أسود","hex":"#30302e"},{"name_fr":"Sauge","name_ar":"أخضر","hex":"#919785"}],
+    "sizes": ["XS","S","M","L","XL"], "stock": 45, "badge": "bestseller", "material_fr": "100 % coton biologique", "material_ar": "قطن عضوي ١٠٠٪"
+  },
+  {
+    "id": 2, "name_fr": "La chemise en lin", "name_ar": "قميص الكتان",
+    "description_fr": "Un lin léger, une coupe fluide et cette allure naturellement élégante. À porter ouverte sur un t-shirt ou boutonnée, selon l'envie. Un indispensable des beaux jours.",
+    "description_ar": "كتان خفيف وقصة انسيابية لإطلالة أنيقة بكل بساطة. ارتدِه مفتوحاً فوق تيشيرت أو مغلقاً حسب ذوقك.",
+    "category": "chemises", "gender": "femme", "price": 350, "old_price": null,
+    "image": "https://images.unsplash.com/photo-1598554747436-c9293d6a588f?auto=format&fit=crop&w=800&q=85",
+    "colors": [{"name_fr":"Écru","name_ar":"عاجي","hex":"#e6dfcf"},{"name_fr":"Bleu","name_ar":"أزرق","hex":"#9eaebc"},{"name_fr":"Terracotta","name_ar":"طيني","hex":"#ae7159"}],
+    "sizes": ["XS","S","M","L"], "stock": 28, "badge": "new", "material_fr": "100 % lin naturel", "material_ar": "كتان طبيعي ١٠٠٪"
+  },
+  {
+    "id": 3, "name_fr": "Le pantalon droit", "name_ar": "البنطال المستقيم",
+    "description_fr": "La bonne coupe change tout. Une taille confortable, une jambe droite et un tombé impeccable. Ce pantalon se prête à toutes les occasions, sans jamais en faire trop.",
+    "description_ar": "القصة المناسبة تصنع الفرق. خصر مريح وقصة مستقيمة وتفاصيل متقنة. بنطال يناسب كل المناسبات.",
+    "category": "pantalons", "gender": "femme", "price": 390, "old_price": null,
+    "image": "https://images.unsplash.com/photo-1473966968600-fa801b869a1a?auto=format&fit=crop&w=800&q=85",
+    "colors": [{"name_fr":"Sable","name_ar":"رملي","hex":"#c1b398"},{"name_fr":"Noir","name_ar":"أسود","hex":"#30302e"}],
+    "sizes": ["S","M","L","XL"], "stock": 18, "badge": "", "material_fr": "98 % coton, 2 % élasthanne", "material_ar": "٩٨٪ قطن، ٢٪ إيلاستين"
+  },
+  {
+    "id": 4, "name_fr": "Le sweat col rond", "name_ar": "سويت شيرت بياقة مستديرة",
+    "description_fr": "Le réconfort d'une maille douce, la justesse d'une coupe intemporelle. Un pull à enfiler sans réfléchir et à garder longtemps. Les journées fraîches n'ont jamais été aussi agréables.",
+    "description_ar": "دفء النسيج الناعم وجمال القصة الخالدة. كنزة ترتديها بكل راحة وتحتفظ بها طويلاً.",
+    "category": "mailles", "gender": "homme", "price": 420, "old_price": 490,
+    "image": "https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=800&q=85",
+    "colors": [{"name_fr":"Beige","name_ar":"بيج","hex":"#c9bca6"},{"name_fr":"Olive","name_ar":"زيتوني","hex":"#777c62"},{"name_fr":"Anthracite","name_ar":"رمادي داكن","hex":"#515253"}],
+    "sizes": ["S","M","L","XL"], "stock": 22, "badge": "bestseller", "material_fr": "Maille de coton douce", "material_ar": "نسيج قطني ناعم"
+  },
+  {
+    "id": 5, "name_fr": "La chemise Oxford", "name_ar": "قميص أكسفورد",
+    "description_fr": "L'élégance du quotidien dans un coton Oxford au toucher texturé. Col boutonné, coupe décontractée : votre alliée du lundi au dimanche.",
+    "description_ar": "أناقة يومية في قطن أكسفورد المميز. ياقة بأزرار وقصة مريحة لكل أيام الأسبوع.",
+    "category": "chemises", "gender": "homme", "price": 320, "old_price": null,
+    "image": "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=800&q=85",
+    "colors": [{"name_fr":"Bleu","name_ar":"أزرق","hex":"#9eaebc"},{"name_fr":"Blanc","name_ar":"أبيض","hex":"#f2f0e8"}],
+    "sizes": ["S","M","L","XL","XXL"], "stock": 31, "badge": "new", "material_fr": "100 % coton Oxford", "material_ar": "قطن أكسفورد ١٠٠٪"
+  },
+  {
+    "id": 6, "name_fr": "Le denim intemporel", "name_ar": "جينز كلاسيكي",
+    "description_fr": "Un denim authentique, une coupe droite et le confort dont on ne se lasse pas. Il se patine avec le temps pour raconter votre histoire.",
+    "description_ar": "دينيم أصيل بقصة مستقيمة وراحة لا مثيل لها. قطعة تزداد جمالاً مع الوقت.",
+    "category": "pantalons", "gender": "homme", "price": 450, "old_price": null,
+    "image": "https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&w=800&q=85",
+    "colors": [{"name_fr":"Indigo","name_ar":"نيلي","hex":"#52677f"},{"name_fr":"Noir","name_ar":"أسود","hex":"#30302e"}],
+    "sizes": ["S","M","L","XL"], "stock": 15, "badge": "", "material_fr": "Denim 100 % coton", "material_ar": "دينيم قطن ١٠٠٪"
+  },
+  {
+    "id": 7, "name_fr": "Le cardigan doux", "name_ar": "كارديغان ناعم",
+    "description_fr": "Une maille enveloppante, des boutons délicats et une coupe légèrement ample. La pièce qui réchauffe vos looks avec douceur.",
+    "description_ar": "نسيج دافئ وأزرار أنيقة وقصة فضفاضة قليلاً. قطعة تضيف الدفء والنعومة لإطلالتك.",
+    "category": "mailles", "gender": "femme", "price": 480, "old_price": null,
+    "image": "https://images.unsplash.com/photo-1516762689617-e1cffcef479d?auto=format&fit=crop&w=800&q=85",
+    "colors": [{"name_fr":"Écru","name_ar":"عاجي","hex":"#e6dfcf"},{"name_fr":"Sauge","name_ar":"أخضر","hex":"#919785"}],
+    "sizes": ["XS","S","M","L"], "stock": 12, "badge": "new", "material_fr": "Coton et laine mélangés", "material_ar": "مزيج قطن وصوف"
+  },
+  {
+    "id": 8, "name_fr": "Le t-shirt signature", "name_ar": "تيشيرت سيغنتشر",
+    "description_fr": "Des lignes épurées, une matière douce et une coupe juste. Un t-shirt qui se suffit à lui-même, pensé pour votre quotidien.",
+    "description_ar": "خطوط بسيطة وخامة ناعمة وقصة متقنة. تيشيرت مصمم لحياتك اليومية.",
+    "category": "tshirts", "gender": "femme", "price": 210, "old_price": null,
+    "image": "https://images.unsplash.com/photo-1503341504253-dff4815485f1?auto=format&fit=crop&w=800&q=85",
+    "colors": [{"name_fr":"Noir","name_ar":"أسود","hex":"#30302e"},{"name_fr":"Blanc","name_ar":"أبيض","hex":"#f2f0e8"}],
+    "sizes": ["XS","S","M","L","XL"], "stock": 35, "badge": "", "material_fr": "100 % coton biologique", "material_ar": "قطن عضوي ١٠٠٪"
+  }
+]
