@@ -26,20 +26,20 @@ export function ProductDetail({ product, onAdded }: { product: Product; onAdded:
   const share = async () => {
     if (!navigator.share) { await copyLink(); return }
     try {
-      await navigator.share({ title: `${product[`name_${lang}`]} — Épure Algérie`, text: product[`name_${lang}`], url: window.location.origin + productPath(product) })
+      await navigator.share({ title: `${product[`name_${lang}`]} — MT_LUXE`, text: product[`name_${lang}`], url: window.location.origin + productPath(product) })
     } catch (err) { if (!(err instanceof Error && err.name === 'AbortError')) await copyLink() }
   }
   return <div className="product-detail">
-    <div className="detail-photo"><img src={product.image} alt={product[`name_${lang}`]}/><span className="detail-photo-label">ÉPURE ESSENTIALS — 01</span></div>
+    <div className="detail-photo"><img src={product.image} alt={product[`name_${lang}`]}/><span className="detail-photo-label">MT_LUXE — ACCESSORIES & BAGS</span></div>
     <div className="detail-content">
-      <p className="eyebrow">{t('LES ESSENTIELS ÉPURE', 'أساسيات إيبور')}</p>
+      <p className="eyebrow">{t('LA SÉLECTION MT_LUXE', 'مختارات MT_LUXE')}</p>
       <h1>{product[`name_${lang}`]}</h1>
       <div className="detail-price">{money(product.price)} {product.old_price && <del>{money(product.old_price)}</del>}</div>
       <div className="product-share"><button onClick={share}><Share2 size={14}/>{t('Partager cette pièce', 'شارك هذه القطعة')}</button><button onClick={copyLink}><Copy size={13}/>{t('Copier le lien', 'نسخ الرابط')}</button></div>
       {manualLink && <label className="manual-share-link">{t('Votre lien à partager', 'رابط المشاركة')}<input readOnly value={manualLink} dir="ltr" onFocus={event => event.currentTarget.select()}/></label>}
       <p className="detail-description">{product[`description_${lang}`]}</p>
       <div className="choice-label">{t('Couleur', 'اللون')} <span>— {color[`name_${lang}`]}</span></div>
-      <div className="color-options">{product.colors.map(c => <button key={c.hex} title={c[`name_${lang}`]} aria-label={c[`name_${lang}`]} aria-pressed={color.hex === c.hex} className={color.hex === c.hex ? 'selected' : ''} onClick={() => setColor(c)}><span style={{ background: c.hex }}>{color.hex === c.hex && <Check size={15} color={['#30302e', '#515253', '#52677f'].includes(c.hex) ? 'white' : '#303d32'}/>}</span></button>)}</div>
+      <div className="color-options">{product.colors.map(c => <button key={c.hex} title={c[`name_${lang}`]} aria-label={c[`name_${lang}`]} aria-pressed={color.hex === c.hex} className={color.hex === c.hex ? 'selected' : ''} onClick={() => setColor(c)}><span style={{ background: c.hex }}>{color.hex === c.hex && <Check size={15} color={['#30302e', '#515253', '#52677f'].includes(c.hex) ? 'white' : '#321038'}/>}</span></button>)}</div>
       <div className="choice-label size-label">{t('Taille', 'المقاس')}<button className="text-link" onClick={() => setSizeGuide(!sizeGuide)}><Ruler size={14}/>{t('Guide des tailles', 'دليل المقاسات')}</button></div>
       {sizeGuide && <div className="size-guide"><p>{t('Mesures du corps en cm. Entre deux tailles ? Choisissez la plus grande.', 'قياسات الجسم بالسنتيمتر. إذا كنت بين مقاسين اختر الأكبر.')}</p><table><thead><tr><th>{t('Taille', 'المقاس')}</th><th>{t('Poitrine', 'الصدر')}</th><th>{t('Taille', 'الخصر')}</th></tr></thead><tbody>{[['XS','80–86','62–68'],['S','86–92','68–74'],['M','92–98','74–80'],['L','98–104','80–86'],['XL','104–112','86–94'],['XXL','112–120','94–102']].map(row => <tr key={row[0]}>{row.map((cell, i) => <td key={i}>{cell}</td>)}</tr>)}</tbody></table></div>}
       <div className="size-options">{product.sizes.map(s => <button className={s === size ? 'selected' : ''} aria-pressed={s === size} key={s} onClick={() => { setSize(s); setError('') }}>{s}</button>)}</div>

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { ArrowUpRight, Leaf } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import type { LandingContent, LandingSection } from '../../shared/landing'
 import type { Lang } from '../types'
 import { StoreLink } from '../navigation'
@@ -11,7 +11,7 @@ const imageStyle = (section: LandingSection): CSSProperties => ({
 
 function LandingImage({ section, lang, hero, previewMobile }: { section: LandingSection; lang: Lang; hero?: boolean; previewMobile?: boolean }) {
   return <picture>
-    {section.mobile_image && <source media={previewMobile ? '(min-width: 0px)' : '(max-width: 480px)'} srcSet={section.mobile_image}/>}
+    {section.mobile_image && <source media={previewMobile === undefined ? '(max-width: 480px)' : previewMobile ? '(min-width: 0px)' : '(min-width: 99999px)'} srcSet={section.mobile_image}/>}
     <img className={hero ? 'hero-image' : undefined} src={section.image} alt={section.image_alt[lang]} style={imageStyle(section)} loading={hero ? 'eager' : 'lazy'} fetchPriority={hero ? 'high' : 'auto'}/>
   </picture>
 }
@@ -29,20 +29,6 @@ export function LandingHero({ content, lang, previewMobile }: { content: Landing
       {content.image_top[lang] && <span className="hero-image-top">{content.image_top[lang]}</span>}
       {content.image_side[lang] && <span className="hero-side-label">{content.image_side[lang]}</span>}
       {(content.image_eyebrow[lang] || content.image_title[lang]) && <div className="hero-image-bottom"><div><span>{content.image_eyebrow[lang]}</span><h2>{content.image_title[lang]}</h2></div>{content.button_label[lang] && <StoreLink href={content.button_link} className="hero-image-link" aria-label={content.button_label[lang]}><ArrowUpRight size={24}/></StoreLink>}</div>}
-    </div>
-  </section>
-}
-
-export function LandingEditorial({ content, lang, previewMobile }: { content: LandingContent['editorial']; lang: Lang; previewMobile?: boolean }) {
-  if (!content.visible) return null
-  return <section className="editorial container landing-editorial" id="about">
-    <div className="editorial-image"><LandingImage section={content} lang={lang} previewMobile={previewMobile}/>{content.image_caption[lang] && <span>{content.image_caption[lang]}</span>}</div>
-    <div className="editorial-copy">
-      {content.eyebrow[lang] && <p className="eyebrow"><Leaf size={15}/>{content.eyebrow[lang]}</p>}
-      <h2>{content.title[lang]}{content.highlight[lang] && <><br/>{content.highlight[lang]}</>}</h2>
-      {content.description[lang] && <p>{content.description[lang]}</p>}
-      {content.secondary_text[lang] && <p>{content.secondary_text[lang]}</p>}
-      {content.button_label[lang] && <StoreLink className="editorial-link" href={content.button_link}>{content.button_label[lang]}<ArrowUpRight size={18}/></StoreLink>}
     </div>
   </section>
 }

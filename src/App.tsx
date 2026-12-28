@@ -12,7 +12,9 @@ import { Shop } from './components/Shop'
 import { Cart } from './components/Cart'
 import { Checkout, Confirmation, Tracking } from './components/Checkout'
 import { Admin } from './components/Admin'
-import { LandingHero, LandingEditorial } from './components/LandingSections'
+import { LandingHero } from './components/LandingSections'
+import { BrandLogo } from './components/BrandLogo'
+import { brand } from '../shared/brand'
 
 type Overlay = 'cart' | 'checkout' | 'tracking' | 'search' | 'favorites' | 'confirmation' | 'delivery' | 'returns' | null
 
@@ -34,8 +36,8 @@ export default function App() {
   }, [location])
 
   useEffect(() => {
-    if (page === 'home') document.title = `${landing.hero.title[lang]} ${landing.hero.highlight[lang]} — ${t('Épure Algérie', 'إيبور الجزائر')}`
-    if (page === 'admin') document.title = t('Gestion — Épure Algérie', 'الإدارة — إيبور الجزائر')
+    if (page === 'home') document.title = `${brand.name} — ${brand.tagline}`
+    if (page === 'admin') document.title = `${t('Gestion', 'الإدارة')} — ${brand.name}`
   }, [page, lang, landing])
 
   const shop = (nextGender = 'all', onlyNew = false, category = 'all') => {
@@ -48,12 +50,6 @@ export default function App() {
   }
   const openProduct = (product: Product) => { setOverlay(null); navigateTo(productPath(product)) }
   const closeAll = () => setOverlay(null)
-  const about = () => {
-    if (!landing.editorial.visible) { shop(); return }
-    navigateTo('/#about', { scroll: false })
-    setMobileMenu(false)
-    window.requestAnimationFrame(() => document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' }))
-  }
   const search = () => {
     setOverlay(null)
     navigateTo(`/boutique${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`)
@@ -65,12 +61,11 @@ export default function App() {
     <header className="site-header">
       <div className="header-inner container">
         <button className="icon-button mobile-menu-button" aria-label={t('Ouvrir le menu', 'فتح القائمة')} aria-expanded={mobileMenu} onClick={() => setMobileMenu(!mobileMenu)}>{mobileMenu ? <X size={22}/> : <Menu size={22}/>}</button>
-        <StoreLink className="wordmark" href="/" aria-label={t('Épure — accueil', 'إيبور — الرئيسية')}>épure<span>.</span></StoreLink>
+        <StoreLink className="wordmark" href="/" aria-label={`${brand.name} — ${t('accueil', 'الرئيسية')}`}><BrandLogo/></StoreLink>
         <nav className="desktop-nav" aria-label={t('Navigation principale', 'القائمة الرئيسية')}>
           <StoreLink className={page === 'shop' && gender === 'all' ? 'active' : ''} href="/boutique">{t('La boutique', 'المتجر')}</StoreLink>
           <StoreLink className={gender === 'femme' ? 'active' : ''} href="/boutique?collection=femme">{t('Femme', 'نساء')}</StoreLink>
           <StoreLink className={gender === 'homme' ? 'active' : ''} href="/boutique?collection=homme">{t('Homme', 'رجال')}</StoreLink>
-          {landing.editorial.visible && <button onClick={about}>{landing.editorial.eyebrow[lang] || t('L’esprit Épure', 'روح إيبور')}</button>}
         </nav>
         <div className="header-actions">
           <button className="language-switch" onClick={() => setLang(lang === 'fr' ? 'ar' : 'fr')} aria-label={t('Passer en arabe', 'التبديل إلى الفرنسية')}><Globe2 size={15}/><span>{t('FR', 'عربي')}</span><ChevronDown size={11}/></button>
@@ -105,19 +100,18 @@ export default function App() {
           <div className="product-grid">{products.slice(0, 4).map(product => <ProductCard key={product.id} product={product} onOpen={openProduct}/>)}</div>
           <div className="see-more"><StoreLink className="button outline" href="/boutique">{t('Encore plus d’essentiels', 'المزيد من الأساسيات')}<ArrowRight size={16}/></StoreLink><span>{t('Des pièces simples. Des possibilités infinies.', 'قطع بسيطة. احتمالات بلا حدود.')}</span></div>
         </section>
-        <LandingEditorial content={landing.editorial} lang={lang}/>
-        <section className="community container"><span className="community-mark">é.</span><div><p className="eyebrow">{t('LE STYLE PASSE. L’ESSENTIEL RESTE.', 'الموضة تتغير. الأساسيات تبقى.')}</p><h2>{t('Faites simple. Faites vous.', 'كن بسيطاً. كن أنت.')}</h2></div><StoreLink className="button outline" href="/boutique?tri=new">{t('Explorer les nouveautés', 'اكتشف الجديد')}<ArrowUpRight size={17}/></StoreLink></section>
+        <section className="community container"><img className="community-monogram" src="/brand/mt-luxe-monogram.png" alt="" width={350} height={275}/><div><p className="eyebrow">{brand.tagline}</p><h2>{t('Le détail qui vous distingue.', 'تفاصيل تميّزك.')}</h2></div><StoreLink className="button outline" href="/boutique?tri=new">{t('Explorer les nouveautés', 'اكتشف الجديد')}<ArrowUpRight size={17}/></StoreLink></section>
       </>}
     </main>}
 
     <footer className="site-footer">
       <div className="footer-main container">
-        <div className="footer-brand"><StoreLink className="wordmark" href="/">épure<span>.</span></StoreLink><p>{t('L’essentiel, simplement.\nDes pièces qui font du bien au quotidien.', 'الأساسيات بكل بساطة.\nقطع تضيف الراحة إلى كل يوم.')}</p><span className="footer-location">{t('Pensé avec soin, en Algérie.', 'صُمم بعناية في الجزائر.')}<span>✳</span></span></div>
+        <div className="footer-brand"><StoreLink className="wordmark" href="/" aria-label={`${brand.name} — ${t('accueil', 'الرئيسية')}`}><BrandLogo full/></StoreLink><p>{t('Sacs & accessoires.\nUne touche d’élégance, chaque jour.', 'حقائب وإكسسوارات.\nلمسة أناقة في كل يوم.')}</p><span className="footer-location">{t('Livraison partout en Algérie.', 'توصيل لجميع أنحاء الجزائر.')}</span></div>
         <div className="footer-column"><h3>{t('Le vestiaire', 'المجموعة')}</h3><StoreLink href="/boutique">{t('Toute la collection', 'كل المجموعة')}</StoreLink><StoreLink href="/boutique?collection=femme">{t('Femme', 'نساء')}</StoreLink><StoreLink href="/boutique?collection=homme">{t('Homme', 'رجال')}</StoreLink><StoreLink href="/boutique?tri=new">{t('Les nouveautés', 'الجديد')}</StoreLink></div>
-        <div className="footer-column"><h3>{t('On est là pour vous', 'نحن هنا من أجلك')}</h3><button onClick={() => setOverlay('tracking')}>{t('Suivre ma commande', 'تتبع طلبي')}</button><button onClick={() => setOverlay('delivery')}>{t('Livraison & paiement', 'التوصيل والدفع')}</button><button onClick={() => setOverlay('returns')}>{t('Retours & échanges', 'الإرجاع والاستبدال')}</button><a href={`mailto:${market.contact_email}`}>{market.contact_email}<ArrowUpRight size={12}/></a></div>
+        <div className="footer-column"><h3>{t('On est là pour vous', 'نحن هنا من أجلك')}</h3><button onClick={() => setOverlay('tracking')}>{t('Suivre ma commande', 'تتبع طلبي')}</button><button onClick={() => setOverlay('delivery')}>{t('Livraison & paiement', 'التوصيل والدفع')}</button><button onClick={() => setOverlay('returns')}>{t('Retours & échanges', 'الإرجاع والاستبدال')}</button>{market.contact_email && <a href={`mailto:${market.contact_email}`}>{market.contact_email}<ArrowUpRight size={12}/></a>}</div>
         <div className="footer-note"><Leaf size={25} strokeWidth={1.2}/><h3>{t('Bien choisir, c’est déjà beaucoup.', 'الاختيار الجيد هو البداية.')}</h3><p>{t('Des coupes justes. Des matières agréables.\nDes essentiels qui restent.', 'قصات متقنة. خامات مريحة.\nوأساسيات تبقى.')}</p><span><ShieldCheck size={14}/>{t('Achetez l’esprit tranquille.', 'تسوق براحة بال.')}</span></div>
       </div>
-      <div className="footer-bottom container"><span>© {new Date().getFullYear()} Épure. {t('Tous droits réservés.', 'جميع الحقوق محفوظة.')}</span><div><StoreLink href="/admin">{t('Espace gestion', 'لوحة الإدارة')}</StoreLink><span className="footer-bottom-divider"/><button onClick={() => setLang(lang === 'fr' ? 'ar' : 'fr')}><Globe2 size={13}/>{t('Français / العربية', 'العربية / Français')}</button><span className="footer-payment"><Banknote size={17}/>{t('Paiement à la livraison', 'الدفع عند الاستلام')}</span></div></div>
+      <div className="footer-bottom container"><span>© {new Date().getFullYear()} {brand.name}. {t('Tous droits réservés.', 'جميع الحقوق محفوظة.')}</span><div><StoreLink href="/admin">{t('Espace gestion', 'لوحة الإدارة')}</StoreLink><span className="footer-bottom-divider"/><button onClick={() => setLang(lang === 'fr' ? 'ar' : 'fr')}><Globe2 size={13}/>{t('Français / العربية', 'العربية / Français')}</button><span className="footer-payment"><Banknote size={17}/>{t('Paiement à la livraison', 'الدفع عند الاستلام')}</span></div></div>
     </footer>
 
     {overlay === 'cart' && <Modal drawer title={`${t('Votre panier', 'سلتك')} (${count})`} onClose={closeAll}><Cart onCheckout={() => setOverlay('checkout')} onContinue={() => shop()}/></Modal>}
@@ -140,7 +134,7 @@ export default function App() {
         <p>{t('Nous livrons partout en Algérie en 2 à 4 jours ouvrés après confirmation. La boutique fixe les frais de livraison de votre commande. Consultez le suivi pour voir les frais et le montant final.', 'نوصل إلى جميع أنحاء الجزائر خلال ٢ إلى ٤ أيام عمل بعد التأكيد. يحدد المتجر رسوم توصيل طلبك. يمكنك الاطلاع على الرسوم والمبلغ النهائي في تتبع الطلب.')}</p>
         <h4>{t('Payez quand votre colis arrive.', 'ادفع عند وصول طلبك.')}</h4><p>{t('Le paiement se fait en dinars algériens, en espèces directement auprès du livreur. Aucun compte n’est nécessaire.', 'ادفع نقداً بالدينار الجزائري لمندوب التوصيل. لا حاجة لإنشاء حساب.')}</p><button className="button primary" onClick={() => setOverlay('tracking')}>{t('Suivre ma commande', 'تتبع طلبي')}<ArrowRight size={16}/></button>
       </> : <>
-        <PackageCheck size={32}/><h3>{t('Le droit de changer d’avis.', 'لك الحق في تغيير رأيك.')}</h3><p>{t('Vous disposez de 14 jours après réception pour demander un retour ou un échange. Les pièces doivent être non portées, non lavées et dans leur emballage d’origine avec leurs étiquettes.', 'يمكنك طلب الإرجاع أو الاستبدال خلال ١٤ يوماً من الاستلام. يجب أن تكون القطع غير مستعملة وغير مغسولة مع عبوتها وملصقاتها الأصلية.')}</p><p>{t('Écrivez-nous avec votre référence de commande et les pièces concernées. Notre équipe vous indiquera la marche à suivre et les frais éventuels avant tout retour.', 'راسلنا برقم طلبك والقطع المعنية. سيشرح فريقنا خطوات الإرجاع وأي تكاليف قبل البدء.')}</p><a className="button primary" href={`mailto:${market.contact_email}`}>{market.contact_email}<ArrowUpRight size={16}/></a>
+        <PackageCheck size={32}/><h3>{t('Le droit de changer d’avis.', 'لك الحق في تغيير رأيك.')}</h3><p>{t('Vous disposez de 14 jours après réception pour demander un retour ou un échange. Les pièces doivent être non portées, non lavées et dans leur emballage d’origine avec leurs étiquettes.', 'يمكنك طلب الإرجاع أو الاستبدال خلال ١٤ يوماً من الاستلام. يجب أن تكون القطع غير مستعملة وغير مغسولة مع عبوتها وملصقاتها الأصلية.')}</p><p>{t('Pour toute demande de retour, conservez votre référence de commande et précisez les pièces concernées lors de votre échange avec la boutique.', 'لطلب الإرجاع، احتفظ برقم طلبك وحدد القطع المعنية عند التواصل مع المتجر.')}</p>{market.contact_email && <a className="button primary" href={`mailto:${market.contact_email}`}>{market.contact_email}<ArrowUpRight size={16}/></a>}
       </>}</div>
     </Modal>}
     {toast && <div className="toast" role="status"><span><Check size={15}/></span>{toast}<button onClick={() => setToast('')} aria-label={t('Fermer', 'إغلاق')}><X size={15}/></button></div>}

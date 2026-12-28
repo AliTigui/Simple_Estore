@@ -25,7 +25,7 @@ export function Shop({ onOpen }: { onOpen: (product: Product) => void }) {
   const colors = [...new Map(products.flatMap(p => p.colors).map(c => [c.hex, c])).values()]
 
   useEffect(() => {
-    document.title = query ? `${query} — Boutique Épure Algérie` : t('La boutique — Épure Algérie', 'المتجر — إيبور الجزائر')
+    document.title = query ? `${query} — Boutique MT_LUXE` : t('La boutique — MT_LUXE', 'المتجر — MT_LUXE')
   }, [query, lang])
 
   const update = (key: string, value: string, replace = false) => {
@@ -64,7 +64,7 @@ export function Shop({ onOpen }: { onOpen: (product: Product) => void }) {
   return <section className="shop-page container">
     <nav className="breadcrumbs" aria-label={t('Fil d’Ariane', 'مسار التنقل')}><StoreLink href="/">{t('Accueil', 'الرئيسية')}</StoreLink><span>/</span><span aria-current="page">{t('La boutique', 'المتجر')}</span></nav>
     <div className="shop-intro">
-      <div><p className="eyebrow"><span className="small-line"/>{t('LE VESTIAIRE ÉPURE', 'مجموعة إيبور')}</p><h1>{t('Votre style. Vos essentiels.', 'أسلوبك. أساسياتك.')}</h1><p>{t('Trouvez les pièces qui vous ressemblent. Le reste, c’est vous.', 'اعثر على القطع التي تشبهك. وأضف إليها لمستك.')}</p></div>
+      <div><p className="eyebrow"><span className="small-line"/>MT_LUXE — ACCESSORIES & BAGS</p><h1>{t('Votre style. Vos essentiels.', 'أسلوبك. أساسياتك.')}</h1><p>{t('Trouvez les pièces qui vous ressemblent. Le reste, c’est vous.', 'اعثر على القطع التي تشبهك. وأضف إليها لمستك.')}</p></div>
       <div className="shop-delivery"><Truck size={22} strokeWidth={1.4}/><span>{t('Chez vous, en Algérie.', 'إلى بيتك، في الجزائر.')}<small>{t('Paiement à la livraison', 'الدفع عند الاستلام')}</small></span></div>
     </div>
     <div className="shop-search-row">
@@ -89,6 +89,6 @@ export function Shop({ onOpen }: { onOpen: (product: Product) => void }) {
     {chips.length > 0 && <div className="active-filters">{chips.map(chip => <button key={chip.key} onClick={() => update(chip.key, '')}>{chip.label}<X size={12}/></button>)}<button className="clear-filters" onClick={reset}>{t('Tout effacer', 'مسح الكل')}</button></div>}
     <div className="shop-results-bar"><p role="status" aria-live="polite"><strong>{filtered.length}</strong> {t(filtered.length === 1 ? 'pièce à découvrir' : 'pièces à découvrir', 'قطعة لاكتشافها')}</p><div className="view-options" role="group" aria-label={t('Affichage des produits', 'عرض المنتجات')}><button aria-label={t('Grille détaillée', 'عرض مفصل')} aria-pressed={!compact} className={!compact ? 'active' : ''} onClick={() => update('vue', '')}><Grid2X2 size={16}/></button><button aria-label={t('Grille compacte', 'عرض مضغوط')} aria-pressed={compact} className={compact ? 'active' : ''} onClick={() => update('vue', 'compact')}><LayoutGrid size={16}/></button></div></div>
     {filtered.length ? <div className={`product-grid shop-product-grid ${compact ? 'compact-grid' : ''}`}>{filtered.map(product => <ProductCard key={product.id} product={product} onOpen={onOpen}/>)}</div> : <div className="empty-state shop-empty"><Search size={40} strokeWidth={1.2}/><h2>{t('On n’a pas encore trouvé votre pièce.', 'لم نعثر على قطعتك بعد.')}</h2><p>{t('Essayez un autre mot-clé ou élargissez vos filtres. Votre prochain essentiel n’est pas loin.', 'جرّب كلمات أخرى أو عدّل خيارات التصفية. قطعتك القادمة بانتظارك.')}</p><NativeButton onPress={reset}>{t('Voir toute la collection', 'عرض كل المجموعة')}</NativeButton></div>}
-    <div className="shop-bottom-note"><span>ÉPURE ESSENTIALS</span><p>{t('Des pièces simples. Des possibilités infinies.', 'قطع بسيطة. احتمالات بلا حدود.')}</p><StoreLink href="/">{t('Découvrir l’esprit Épure', 'اكتشف روح إيبور')}<ArrowUpRight size={15}/></StoreLink></div>
+    <div className="shop-bottom-note"><span>MT_LUXE — ACCESSORIES & BAGS</span><p>{t('Le détail qui vous distingue.', 'تفاصيل تميّزك.')}</p><StoreLink href="/">{t('Retour à l’accueil', 'العودة إلى الرئيسية')}<ArrowUpRight size={15}/></StoreLink></div>
   </section>
 }

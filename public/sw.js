@@ -1,6 +1,6 @@
-const CACHE = 'epure-shell-v4';
+const CACHE = 'mt-luxe-shell-v6';
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['/', '/icon.svg'])));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(['/', '/icon-192.png', '/brand/mt-luxe-monogram.png', '/brand/mt-luxe-logo.png'])));
   self.skipWaiting();
 });
 self.addEventListener('activate', event => {

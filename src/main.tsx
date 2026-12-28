@@ -5,6 +5,8 @@ import { StoreProvider } from './store'
 import './styles.css'
 import './shop.css'
 import './admin.css'
+import './landing.css'
+import './brand.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><StoreProvider><App/></StoreProvider></React.StrictMode>)
 

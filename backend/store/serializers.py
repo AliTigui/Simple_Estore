@@ -23,7 +23,10 @@ def validate_image_reference(value):
 class LocalLinkField(serializers.CharField):
     def to_internal_value(self, data):
         value = super().to_internal_value(data)
-        parts = urlsplit(value)
+        try:
+            parts = urlsplit(value)
+        except ValueError:
+            raise serializers.ValidationError("Lien invalide.")
         if (
             parts.scheme or parts.netloc or not value.startswith("/") or value.startswith("//")
             or "\\" in value or any(ord(c) < 33 for c in value)

@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Check, ImagePlus, Monitor, Smartphone, Undo2 } from 'lucide-react'
 import { api, json } from '../api'
 import { useStore } from '../store'
 import type { Lang } from '../types'
 import type { BilingualText, LandingContent } from '../../shared/landing'
-import { LandingHero, LandingEditorial } from './LandingSections'
+import { LandingHero } from './LandingSections'
 
 type TextField = { key: string; fr: string; ar: string; multiline?: boolean; required?: boolean }
 const commonFields: TextField[] = [
@@ -21,10 +21,6 @@ const heroFields: TextField[] = [
   { key: 'image_eyebrow', fr: 'Petit titre sur la photo', ar: 'العنوان الصغير على الصورة' },
   { key: 'image_title', fr: 'Titre sur la photo', ar: 'العنوان على الصورة' },
   { key: 'image_side', fr: 'Texte vertical sur la photo', ar: 'النص العمودي على الصورة' },
-]
-const editorialFields: TextField[] = [
-  { key: 'secondary_text', fr: 'Deuxième paragraphe', ar: 'الفقرة الثانية', multiline: true },
-  { key: 'image_caption', fr: 'Légende sur la photo', ar: 'التعليق على الصورة' },
 ]
 
 export function LandingEditor() {
@@ -44,7 +40,7 @@ function LandingForm({ initial }: { initial: LandingContent }) {
   const { t, lang, setLanding, setToast } = useStore()
   const [saved, setSaved] = useState(initial)
   const [draft, setDraft] = useState(initial)
-  const [section, setSection] = useState<'hero' | 'editorial'>('hero')
+  const section = 'hero'
   const [previewLang, setPreviewLang] = useState<Lang>(lang)
   const [mobile, setMobile] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -80,16 +76,11 @@ function LandingForm({ initial }: { initial: LandingContent }) {
     } catch (err) { setError(err instanceof Error ? err.message : 'Erreur') }
     finally { setBusy(false) }
   }
-  const fields = [...commonFields, ...(section === 'hero' ? heroFields : editorialFields)]
+  const fields = [...commonFields, ...heroFields]
   return <div className="landing-editor">
     <div className="landing-editor-heading"><div><p className="eyebrow">{t('VOTRE VITRINE', 'واجهة متجرك')}</p><h2>{t('Une page à votre image.', 'صفحة تعبّر عن متجرك.')}</h2><p className="muted">{t('Photos, textes français et arabes, boutons et cadrage. Vos modifications restent en aperçu jusqu’à leur publication.', 'صور ونصوص فرنسية وعربية وأزرار وتأطير الصور. تبقى التغييرات في المعاينة حتى نشرها.')}</p></div><a href="/" target="_blank" rel="noreferrer" className="button outline">{t('Voir le site', 'عرض الموقع')}</a></div>
-    <div className="landing-section-tabs" role="group" aria-label={t('Section à modifier', 'القسم المراد تعديله')}>
-      <button type="button" disabled={busy || Boolean(uploading)} aria-pressed={section === 'hero'} className={section === 'hero' ? 'active' : ''} onClick={() => setSection('hero')}>{t('Bannière principale', 'الواجهة الرئيسية')}</button>
-      <button type="button" disabled={busy || Boolean(uploading)} aria-pressed={section === 'editorial'} className={section === 'editorial' ? 'active' : ''} onClick={() => setSection('editorial')}>{t('Section après les produits', 'القسم بعد المنتجات')}</button>
-    </div>
     <form onSubmit={save}>
       <fieldset disabled={busy || Boolean(uploading)} className="landing-fields">
-        {section === 'editorial' && <label className="landing-visible"><input type="checkbox" checked={draft.editorial.visible} onChange={event => change('visible', event.target.checked)}/>{t('Afficher cette section sur la page d’accueil', 'إظهار هذا القسم في الصفحة الرئيسية')}</label>}
         <div className="landing-image-editors">
           {(['image', 'mobile_image'] as const).map(key => {
             const isMobile = key === 'mobile_image'
@@ -114,7 +105,7 @@ function LandingForm({ initial }: { initial: LandingContent }) {
           <p className="muted">{t('Laissez un texte optionnel vide pour le masquer. Les retours à la ligne sont conservés.', 'اترك النص الاختياري فارغاً لإخفائه. يتم الاحتفاظ بفواصل الأسطر.')}</p>
           {fields.map(field => <div className="form-row" key={`${section}-${field.key}`}>{(['fr', 'ar'] as const).map(language => {
             const value = (current as unknown as Record<string, BilingualText>)[field.key][language]
-            const props = { value, dir: language === 'ar' ? 'rtl' : 'ltr', required: field.required, maxLength: field.multiline ? 1500 : 120, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => changeText(field.key, language, e.target.value) }
+            const props = { value, dir: language === 'ar' ? 'rtl' : 'ltr', required: field.required, maxLength: field.multiline ? 1500 : 120, onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => changeText(field.key, language, e.target.value) }
             return <label key={language}>{t(field.fr, field.ar)} · {language === 'fr' ? 'FR' : 'العربية'}{field.multiline ? <textarea {...props} rows={3}/> : <input {...props}/>}</label>
           })}</div>)}
           <label>{t('Lien du bouton', 'رابط الزر')}<input required maxLength={500} value={current.button_link} onChange={e => change('button_link', e.target.value)} placeholder="/boutique?categorie=chemises"/><small>{t('Un lien de votre boutique : /boutique ou /produit/…', 'رابط داخل متجرك: /boutique أو /produit/…')}</small></label>
@@ -126,7 +117,7 @@ function LandingForm({ initial }: { initial: LandingContent }) {
     <section className="landing-preview-section">
       <div className="landing-preview-toolbar"><h3>{t('Aperçu en direct', 'معاينة مباشرة')}</h3><div role="group" aria-label={t('Format de l’aperçu', 'حجم المعاينة')}><button aria-label={t('Aperçu ordinateur', 'معاينة الحاسوب')} aria-pressed={!mobile} onClick={() => setMobile(false)}><Monitor size={17}/></button><button aria-label={t('Aperçu mobile', 'معاينة الهاتف')} aria-pressed={mobile} onClick={() => setMobile(true)}><Smartphone size={17}/></button></div><label>{t('Langue de l’aperçu', 'لغة المعاينة')}<select value={previewLang} onChange={e => setPreviewLang(e.target.value as Lang)}><option value="fr">Français</option><option value="ar">العربية</option></select></label></div>
       <div className={`landing-preview ${mobile ? 'landing-preview-mobile' : ''}`} dir={previewLang === 'ar' ? 'rtl' : 'ltr'} onClickCapture={e => { if ((e.target as HTMLElement).closest('a')) e.preventDefault() }}>
-        {section === 'hero' ? <LandingHero content={draft.hero} lang={previewLang} previewMobile={mobile}/> : draft.editorial.visible ? <LandingEditorial content={draft.editorial} lang={previewLang} previewMobile={mobile}/> : <p className="empty-state">{t('Cette section est masquée.', 'هذا القسم مخفي.')}</p>}
+        <LandingHero content={draft.hero} lang={previewLang} previewMobile={mobile}/>
       </div>
     </section>
   </div>

@@ -6,6 +6,10 @@ import catalog from '../shared/catalog.json'
 import type { CartItem, Category, Color, Lang, Order, Product } from '../src/types'
 import { formatMoney } from '../shared/market'
 import { availableStock } from '../shared/inventory'
+import { defaultLanding, type LandingContent } from '../shared/landing'
+import { brand } from '../shared/brand'
+
+const palette = brand.colors
 
 const API = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8001/api'
 async function request<T>(path: string, body?: unknown): Promise<T> {
@@ -21,7 +25,9 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
     if (Array.isArray(value)) { value.forEach(resolveImages); return }
     if (value && typeof value === 'object') {
       const record = value as Record<string, unknown>
-      if (typeof record.image === 'string' && record.image.startsWith('/media/')) record.image = new URL(record.image, API).href
+      for (const key of ['image', 'mobile_image']) {
+        if (typeof record[key] === 'string' && record[key].startsWith('/media/')) record[key] = new URL(record[key], API).href
+      }
       Object.values(record).forEach(resolveImages)
     }
   }
@@ -39,10 +45,10 @@ const statusLabels: Record<string, [string, string]> = {
 }
 
 function Action({ title, onPress, disabled = false, secondary = false }: { title: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, secondary && s.actionSecondary, (pressed || disabled) && { opacity: .55 }]}><Text style={[s.actionText, secondary && { color: '#303d32' }]}>{title}</Text></Pressable>
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, secondary && s.actionSecondary, (pressed || disabled) && { opacity: .55 }]}><Text style={[s.actionText, secondary && { color: palette.primary }]}>{title}</Text></Pressable>
 }
 function Field({ label, rtl, ...props }: TextInputProps & { label: string; rtl?: boolean }) {
-  return <View style={s.field}><Text style={[s.label, rtl && s.rtlText]}>{label}</Text><TextInput placeholderTextColor="#a0a58e" style={[s.input, rtl && s.rtlText, props.multiline && { height: 90, textAlignVertical: 'top' }]} {...props}/></View>
+  return <View style={s.field}><Text style={[s.label, rtl && s.rtlText]}>{label}</Text><TextInput placeholderTextColor={palette.muted} style={[s.input, rtl && s.rtlText, props.multiline && { height: 90, textAlignVertical: 'top' }]} {...props}/></View>
 }
 
 export default function App() {
@@ -53,6 +59,7 @@ function Store() {
   const [lang, setLang] = useState<Lang>('fr')
   const [loaded, setLoaded] = useState(false)
   const [products, setProducts] = useState<Product[]>(catalog)
+  const [landing, setLanding] = useState<LandingContent>(defaultLanding)
   const [categories, setCategories] = useState(initialCategories)
   const [cart, setCart] = useState<CartItem[]>([])
   const [favorites, setFavorites] = useState<number[]>([])
@@ -84,6 +91,7 @@ function Store() {
   const availableColors = [...new Map(products.flatMap(p => p.colors).map(c => [c.hex, c])).values()]
   const refresh = async () => {
     setRefreshing(true)
+    void request<LandingContent>('/settings/landing/').then(setLanding).catch(() => {})
     try {
       const [data, categoryData] = await Promise.all([
         request<Product[]>('/products/'), request<Category[]>('/categories/'),
@@ -147,7 +155,7 @@ function Store() {
   const orderView = (value: Order) => <View style={s.orderCard}>
     <Text selectable style={s.reference}>{value.reference}</Text>
     <Text style={s.orderStatus}>{t(...statusLabels[value.status])}</Text>
-    {!['cancelled', 'returned'].includes(value.status) && ['pending', 'preparing', 'shipped', 'delivered'].map((step, i, steps) => <View key={step} style={[s.row, { marginVertical: 11 }]}><View style={[s.step, i <= steps.indexOf(value.status) && { backgroundColor: '#7c9463' }]}><Text style={{ color: 'white', fontSize: 10 }}>{i + 1}</Text></View><Text style={s.body}>{t(...statusLabels[step])}</Text></View>)}
+    {!['cancelled', 'returned'].includes(value.status) && ['pending', 'preparing', 'shipped', 'delivered'].map((step, i, steps) => <View key={step} style={[s.row, { marginVertical: 11 }]}><View style={[s.step, i <= steps.indexOf(value.status) && { backgroundColor: palette.accent }]}><Text style={{ color: 'white', fontSize: 10 }}>{i + 1}</Text></View><Text style={s.body}>{t(...statusLabels[step])}</Text></View>)}
     {value.tracking_number ? <Text selectable style={s.body}>{t('Suivi : ', 'التتبع: ')}{value.tracking_number}</Text> : null}
     {value.items.map(item => <View style={[s.row, s.orderItem]} key={item.id}><Image source={{ uri: item.image }} style={s.thumb}/><View style={{ flex: 1 }}><Text style={s.productName}>{item[`name_${lang}`]}</Text><Text style={s.small}>{item.size} / {item.color[`name_${lang}`]} · ×{item.quantity}</Text></View><Text style={s.price}>{money(Number(item.price) * item.quantity)}</Text></View>)}
     <View style={[s.row, s.totalRow]}><Text style={s.label}>{t('Sous-total produits', 'مجموع المنتجات')}</Text><Text style={s.price}>{money(value.subtotal)}</Text></View>
@@ -161,8 +169,8 @@ function Store() {
     (!priceLimit || Number(p.price) <= Number(priceLimit)))
 
   return <SafeAreaView style={[s.root, { direction: rtl ? 'rtl' : 'ltr' }]} edges={['top', 'bottom']}>
-    <StatusBar barStyle="dark-content" backgroundColor="#fcfbf8"/>
-    <View style={s.header}><Pressable accessibilityRole="button" onPress={() => setScreen('shop')}><Text style={s.logo}>épure<Text style={{ color: '#7a8264' }}>.</Text></Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t('Passer en arabe', 'التبديل إلى الفرنسية')} onPress={() => setLang(rtl ? 'fr' : 'ar')} style={s.langButton}><Text style={s.label}>{t('FR / العربية', 'عربي / FR')}</Text></Pressable></View>
+    <StatusBar barStyle="dark-content" backgroundColor={palette.background}/>
+    <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel={`${brand.name} — ${t('Accueil', 'الرئيسية')}`} onPress={() => setScreen('shop')} style={s.brandLockup}><Image source={require('../public/brand/mt-luxe-monogram.png')} style={s.brandMark}/><View><Text style={s.logo}>{brand.name}</Text><Text style={s.brandTagline}>{brand.tagline}</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t('Passer en arabe', 'التبديل إلى الفرنسية')} onPress={() => setLang(rtl ? 'fr' : 'ar')} style={s.langButton}><Text style={s.label}>{t('FR / العربية', 'عربي / FR')}</Text></Pressable></View>
     {offline && <Pressable onPress={refresh} style={s.offline}><Text style={s.small}>{t('Aperçu hors ligne. Touchez pour réessayer.', 'معاينة دون اتصال. اضغط للمحاولة مجدداً.')}</Text></Pressable>}
     {(screen === 'shop' || screen === 'favorites') && <FlatList
       data={shown}
@@ -170,15 +178,15 @@ function Store() {
       numColumns={2}
       contentContainerStyle={s.list}
       columnWrapperStyle={{ gap: 14 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#303d32"/>}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.primary}/>}
       ListHeaderComponent={<>
-        {screen === 'shop' ? <View style={s.hero}><Text style={[s.eyebrow, rtl && s.rtlText]}>{t('LE NOUVEAU QUOTIDIEN', 'يوم جديد، أسلوب جديد')}</Text><Text style={[s.heroTitle, rtl && s.rtlText]}>{t('L’essentiel,\nsimplement.', 'أناقة بسيطة،\nتعبّر عنك.')}</Text><Text style={[s.body, rtl && s.rtlText]}>{t('Des pièces intemporelles. Un style qui vous ressemble.', 'قطع تتخطى المواسم. وأسلوب يشبهك.')}</Text><Image source={{ uri: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=900&q=80' }} style={s.heroPhoto}/></View> : <Text style={[s.title, rtl && s.rtlText]}>{t('Vos coups de cœur.', 'قطعك المفضلة.')}</Text>}
-        <View style={[s.row, { marginTop: 24, marginBottom: 13 }]}><TextInput style={[s.search, rtl && s.rtlText]} placeholder={t('Trouver mes essentiels…', 'ابحث عن أساسياتك…')} placeholderTextColor="#9ca28f" value={search} onChangeText={setSearch}/><Pressable style={s.filterButton} onPress={() => setFilterOpen(!filterOpen)}><Text style={s.label}>{t('Filtres', 'تصفية')}</Text></Pressable></View>
+        {screen === 'shop' ? <View style={s.hero}><Text style={[s.eyebrow, rtl && s.rtlText]}>{landing.hero.eyebrow[lang]}</Text><Text style={[s.heroTitle, rtl && s.rtlText]}>{[landing.hero.title[lang], landing.hero.highlight[lang]].filter(Boolean).join('\n')}</Text><Text style={[s.body, rtl && s.rtlText]}>{landing.hero.description[lang]}</Text><Image accessibilityLabel={landing.hero.image_alt[lang]} source={{ uri: landing.hero.mobile_image || landing.hero.image }} style={s.heroPhoto}/></View> : <Text style={[s.title, rtl && s.rtlText]}>{t('Vos coups de cœur.', 'قطعك المفضلة.')}</Text>}
+        <View style={[s.row, { marginTop: 24, marginBottom: 13 }]}><TextInput style={[s.search, rtl && s.rtlText]} placeholder={t('Trouver mes essentiels…', 'ابحث عن أساسياتك…')} placeholderTextColor={palette.muted} value={search} onChangeText={setSearch}/><Pressable style={s.filterButton} onPress={() => setFilterOpen(!filterOpen)}><Text style={s.label}>{t('Filtres', 'تصفية')}</Text></Pressable></View>
         {filterOpen && <View style={s.filterPanel}><Text style={s.label}>{t('Taille', 'المقاس')}</Text><View style={s.wrap}>{['XS', 'S', 'M', 'L', 'XL', 'XXL'].map(value => <Pressable key={value} style={[s.size, value === filterSize && s.selectedSize]} onPress={() => setFilterSize(filterSize === value ? '' : value)}><Text style={[s.sizeText, value === filterSize && { color: 'white' }]}>{value}</Text></Pressable>)}</View><Text style={[s.label, { marginTop: 17 }]}>{t('Couleur', 'اللون')}</Text><View style={s.wrap}>{availableColors.map(c => <Pressable accessibilityLabel={c[`name_${lang}`]} key={c.hex} style={[s.swatch, { backgroundColor: c.hex }, filterColor === c.hex && s.selectedSwatch]} onPress={() => setFilterColor(filterColor === c.hex ? '' : c.hex)}/>)}</View><Field label={t('Prix maximum (DA)', 'السعر الأقصى (د.ج)')} value={priceLimit} onChangeText={setPriceLimit} keyboardType="number-pad"/><Action secondary title={t('Tout effacer', 'مسح الكل')} onPress={() => { setFilterSize(''); setFilterColor(''); setPriceLimit(''); setCategory('all'); setSearch('') }}/></View>}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.categoryRow}>{categories.map(([id, fr, ar]) => <Pressable key={id} onPress={() => setCategory(id)} style={[s.category, category === id && s.activeCategory]}><Text style={[s.categoryText, category === id && { color: 'white' }]}>{t(fr, ar)}</Text></Pressable>)}</ScrollView>
       </>}
       ListEmptyComponent={<Text style={s.empty}>{t('Aucune pièce pour le moment. Modifiez vos filtres ou explorez la collection.', 'لا توجد قطع حالياً. عدّل التصفية أو اكتشف المجموعة.')}</Text>}
-      renderItem={({ item }) => <View style={s.productCard}><Pressable accessibilityRole="button" onPress={() => open(item)}><Image source={{ uri: item.image }} style={s.productImage}/><Text style={[s.productName, rtl && s.rtlText]}>{item[`name_${lang}`]}</Text><Text style={[s.small, rtl && s.rtlText]}>{item[`material_${lang}`]}</Text><Text style={[s.price, rtl && s.rtlText]}>{money(item.price)}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t('Favoris', 'المفضلة')} onPress={() => favorite(item.id)} style={s.heart}><Text style={{ color: favorites.includes(item.id) ? '#a76455' : '#68735a', fontSize: 21 }}>{favorites.includes(item.id) ? '♥' : '♡'}</Text></Pressable></View>}
+      renderItem={({ item }) => <View style={s.productCard}><Pressable accessibilityRole="button" onPress={() => open(item)}><Image source={{ uri: item.image }} style={s.productImage}/><Text style={[s.productName, rtl && s.rtlText]}>{item[`name_${lang}`]}</Text><Text style={[s.small, rtl && s.rtlText]}>{item[`material_${lang}`]}</Text><Text style={[s.price, rtl && s.rtlText]}>{money(item.price)}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={t('Favoris', 'المفضلة')} onPress={() => favorite(item.id)} style={s.heart}><Text style={{ color: favorites.includes(item.id) ? palette.accent : palette.muted, fontSize: 21 }}>{favorites.includes(item.id) ? '♥' : '♡'}</Text></Pressable></View>}
     />}
     {screen === 'cart' && <ScrollView contentContainerStyle={s.page}>
       <Text style={[s.title, rtl && s.rtlText]}>{t('Votre panier', 'سلتك')} ({count})</Text>
@@ -194,7 +202,7 @@ function Store() {
     {screen === 'tracking' && <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"><Text style={[s.title, rtl && s.rtlText]}>{t('Suivre votre commande.', 'تتبع طلبك.')}</Text><Text style={[s.body, { marginVertical: 16 }, rtl && s.rtlText]}>{t('Votre référence et votre téléphone suffisent.', 'كل ما تحتاجه هو رقم الطلب ورقم الهاتف.')}</Text><Field label={t('Référence', 'رقم الطلب')} value={reference} onChangeText={setReference} autoCapitalize="characters" maxLength={20}/><Field label={t('Téléphone', 'الهاتف')} value={trackingPhone} onChangeText={setTrackingPhone} keyboardType="phone-pad" maxLength={25}/>{error ? <Text style={s.error}>{error}</Text> : null}<Action title={busy ? '…' : t('Suivre ma commande', 'تتبع طلبي')} disabled={busy || !reference || !trackingPhone} onPress={track}/>{order && orderView(order)}</ScrollView>}
     <View style={s.tabBar}>{([['shop', 'Collection', 'المجموعة', '⌂'], ['favorites', 'Favoris', 'المفضلة', '♡'], ['cart', `Panier (${count})`, `السلة (${count})`, '▢'], ['tracking', 'Suivi', 'التتبع', '↗']] as const).map(([id, fr, ar, icon]) => <Pressable accessibilityRole="tab" accessibilityState={{ selected: screen === id }} key={id} onPress={() => { setScreen(id); setError('') }} style={s.tab}><Text style={[s.tabIcon, screen === id && s.tabActive]}>{icon}</Text><Text style={[s.tabText, screen === id && s.tabActive]}>{t(fr, ar)}</Text></Pressable>)}</View>
     <Modal visible={Boolean(selected)} animationType="slide" onRequestClose={() => setSelected(null)}>
-      <SafeAreaView style={[s.root, { direction: rtl ? 'rtl' : 'ltr' }]}><View style={s.modalHeader}><Text style={s.label}>{t('Les essentiels Épure', 'أساسيات إيبور')}</Text><Pressable accessibilityLabel={t('Fermer', 'إغلاق')} onPress={() => setSelected(null)}><Text style={s.close}>×</Text></Pressable></View>{selected && <><ScrollView contentContainerStyle={{ paddingBottom: 25 }}><Image source={{ uri: selected.image }} style={s.detailImage}/><View style={s.page}><Text style={[s.title, rtl && s.rtlText]}>{selected[`name_${lang}`]}</Text><Text style={[s.total, { marginVertical: 14 }]}>{money(selected.price)}</Text><Text style={[s.body, rtl && s.rtlText]}>{selected[`description_${lang}`]}</Text><Text style={[s.label, { marginTop: 24 }]}>{t('Couleur', 'اللون')} — {color?.[`name_${lang}`]}</Text><View style={s.wrap}>{selected.colors.map(c => <Pressable key={c.hex} accessibilityLabel={c[`name_${lang}`]} style={[s.swatch, { backgroundColor: c.hex }, color?.hex === c.hex && s.selectedSwatch]} onPress={() => setColor(c)}/>)}</View><Text style={[s.label, { marginTop: 24 }]}>{t('Taille', 'المقاس')}</Text><View style={s.wrap}>{selected.sizes.map(value => <Pressable key={value} style={[s.size, size === value && s.selectedSize]} onPress={() => { setSize(value); setError('') }}><Text style={[s.sizeText, size === value && { color: 'white' }]}>{value}</Text></Pressable>)}</View><Text style={[s.small, { marginTop: 20 }]}>{t('Livraison en 2 à 4 jours · Retours sous 14 jours', 'توصيل خلال ٢ إلى ٤ أيام · إرجاع خلال ١٤ يوماً')}</Text>{error ? <Text style={s.error}>{error}</Text> : null}</View></ScrollView><View style={s.sticky}><Action title={availableStock(selected) ? t('Ajouter au panier', 'أضف إلى السلة') : t('Épuisé', 'نفدت الكمية')} disabled={!availableStock(selected)} onPress={add}/></View></>}</SafeAreaView>
+      <SafeAreaView style={[s.root, { direction: rtl ? 'rtl' : 'ltr' }]}><View style={s.modalHeader}><Text style={s.label}>{brand.name} — {brand.tagline}</Text><Pressable accessibilityLabel={t('Fermer', 'إغلاق')} onPress={() => setSelected(null)}><Text style={s.close}>×</Text></Pressable></View>{selected && <><ScrollView contentContainerStyle={{ paddingBottom: 25 }}><Image source={{ uri: selected.image }} style={s.detailImage}/><View style={s.page}><Text style={[s.title, rtl && s.rtlText]}>{selected[`name_${lang}`]}</Text><Text style={[s.total, { marginVertical: 14 }]}>{money(selected.price)}</Text><Text style={[s.body, rtl && s.rtlText]}>{selected[`description_${lang}`]}</Text><Text style={[s.label, { marginTop: 24 }]}>{t('Couleur', 'اللون')} — {color?.[`name_${lang}`]}</Text><View style={s.wrap}>{selected.colors.map(c => <Pressable key={c.hex} accessibilityLabel={c[`name_${lang}`]} style={[s.swatch, { backgroundColor: c.hex }, color?.hex === c.hex && s.selectedSwatch]} onPress={() => setColor(c)}/>)}</View><Text style={[s.label, { marginTop: 24 }]}>{t('Taille', 'المقاس')}</Text><View style={s.wrap}>{selected.sizes.map(value => <Pressable key={value} style={[s.size, size === value && s.selectedSize]} onPress={() => { setSize(value); setError('') }}><Text style={[s.sizeText, size === value && { color: 'white' }]}>{value}</Text></Pressable>)}</View><Text style={[s.small, { marginTop: 20 }]}>{t('Livraison en 2 à 4 jours · Retours sous 14 jours', 'توصيل خلال ٢ إلى ٤ أيام · إرجاع خلال ١٤ يوماً')}</Text>{error ? <Text style={s.error}>{error}</Text> : null}</View></ScrollView><View style={s.sticky}><Action title={availableStock(selected) ? t('Ajouter au panier', 'أضف إلى السلة') : t('Épuisé', 'نفدت الكمية')} disabled={!availableStock(selected)} onPress={add}/></View></>}</SafeAreaView>
     </Modal>
     <Modal visible={checkout} animationType="slide" onRequestClose={() => { if (!busy) setCheckout(false) }}>
       <SafeAreaView style={[s.root, { direction: rtl ? 'rtl' : 'ltr' }]}><View style={s.modalHeader}><Text style={s.label}>{t('La dernière étape.', 'الخطوة الأخيرة.')}</Text><Pressable disabled={busy} onPress={() => setCheckout(false)} accessibilityLabel={t('Fermer', 'إغلاق')}><Text style={s.close}>×</Text></Pressable></View><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}><Text style={[s.title, { marginBottom: 25 }, rtl && s.rtlText]}>{t('Vos coordonnées.', 'معلوماتك.')}</Text><Field rtl={rtl} label={t('Prénom', 'الاسم الأول')} autoComplete="given-name" value={customer.first_name} maxLength={80} onChangeText={v => setCustomer(c => ({ ...c, first_name: v }))}/><Field rtl={rtl} label={t('Nom', 'اسم العائلة')} autoComplete="family-name" value={customer.last_name} maxLength={80} onChangeText={v => setCustomer(c => ({ ...c, last_name: v }))}/><Field label={t('Téléphone', 'الهاتف')} keyboardType="phone-pad" autoComplete="tel" maxLength={25} value={customer.phone} onChangeText={v => setCustomer(c => ({ ...c, phone: v }))}/><Field rtl={rtl} label={t('Adresse complète, ville et code postal', 'العنوان الكامل والمدينة والرمز البريدي')} autoComplete="street-address" multiline maxLength={500} value={customer.address} onChangeText={v => setCustomer(c => ({ ...c, address: v }))}/><View style={s.payment}><Text style={s.label}>{t('Paiement à la livraison', 'الدفع عند الاستلام')}</Text><Text style={[s.small, { marginTop: 8 }]}>{t('Réglez en espèces à la réception.', 'ادفع نقداً عند الاستلام.')}</Text></View><View style={[s.row, s.totalRow]}><Text style={s.label}>{t('Sous-total produits', 'مجموع المنتجات')}</Text><Text style={s.total}>{money(subtotal)}</Text></View><Text style={s.small}>{t('Hors livraison. Consultez le suivi après confirmation des frais par la boutique pour connaître le montant final.', 'بدون رسوم التوصيل. راجع تتبع الطلب بعد تحديد الرسوم من المتجر لمعرفة المبلغ النهائي.')}</Text>{error ? <Text style={s.error}>{error}</Text> : null}<Action title={busy ? t('Confirmation…', 'جارٍ التأكيد…') : t('Confirmer ma commande', 'تأكيد الطلب')} disabled={busy} onPress={placeOrder}/></ScrollView></KeyboardAvoidingView></SafeAreaView>
@@ -206,74 +214,75 @@ function Store() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#fcfbf8' },
+  root: { flex: 1, backgroundColor: palette.background },
   rtlText: { textAlign: 'right', writingDirection: 'rtl' },
-  announcement: { backgroundColor: '#303d32', padding: 9, alignItems: 'center' },
-  announcementText: { color: '#f7f8ec', fontSize: 9 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 23, paddingVertical: 18, borderBottomWidth: 1, borderColor: '#e7e9dd' },
-  logo: { fontSize: 39, fontWeight: '800', color: '#303d32', letterSpacing: -3, writingDirection: 'ltr' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 18, borderBottomWidth: 1, borderColor: palette.border },
+  brandLockup: { flexDirection: 'row', alignItems: 'center', gap: 8, direction: 'ltr' },
+  brandMark: { width: 45, height: 36, resizeMode: 'contain' },
+  brandTagline: { fontSize: 6, letterSpacing: 1.4, textAlign: 'center', color: palette.primary },
+  logo: { fontSize: 24, fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif', color: palette.primary, letterSpacing: 2, writingDirection: 'ltr' },
   langButton: { padding: 9 },
-  label: { fontSize: 12, fontWeight: '500', color: '#4c5c3c' },
+  label: { fontSize: 12, fontWeight: '500', color: palette.primary },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   page: { padding: 23, paddingBottom: 35 },
   list: { paddingHorizontal: 20, paddingBottom: 30 },
-  hero: { backgroundColor: '#f0eee6', paddingTop: 26, marginTop: 17 },
-  eyebrow: { fontSize: 8, letterSpacing: 1.8, color: '#7d8d66', marginHorizontal: 26, marginBottom: 18 },
-  heroTitle: { fontSize: 43, lineHeight: 50, letterSpacing: -1.9, fontWeight: '500', color: '#424e38', marginHorizontal: 25, marginBottom: 16 },
-  body: { fontSize: 12, color: '#8a947a', lineHeight: 22 },
+  hero: { backgroundColor: palette.surface, paddingTop: 26, marginTop: 17 },
+  eyebrow: { fontSize: 8, letterSpacing: 1.8, color: palette.accent, marginHorizontal: 26, marginBottom: 18 },
+  heroTitle: { fontSize: 43, lineHeight: 50, letterSpacing: -1.9, fontWeight: '500', color: palette.primary, marginHorizontal: 25, marginBottom: 16 },
+  body: { fontSize: 12, color: palette.muted, lineHeight: 22 },
   heroPhoto: { width: '100%', height: 240, marginTop: 24 },
-  search: { flex: 1, borderWidth: 1, borderColor: '#dfe5d4', borderRadius: 3, padding: 13, fontSize: 11, color: '#303d32' },
-  filterButton: { padding: 12, backgroundColor: '#edf0e4', borderRadius: 3 },
-  filterPanel: { backgroundColor: '#f0f2e8', padding: 18, marginBottom: 10 },
+  search: { flex: 1, borderWidth: 1, borderColor: palette.border, borderRadius: 3, padding: 13, fontSize: 11, color: palette.ink },
+  filterButton: { padding: 12, backgroundColor: palette.surface, borderRadius: 3 },
+  filterPanel: { backgroundColor: palette.surface, padding: 18, marginBottom: 10 },
   categoryRow: { gap: 8, paddingBottom: 24, paddingTop: 5 },
-  category: { paddingHorizontal: 16, paddingVertical: 11, borderWidth: 1, borderColor: '#e3e7d9', borderRadius: 3 },
-  activeCategory: { backgroundColor: '#303d32', borderColor: '#303d32' },
-  categoryText: { fontSize: 10, color: '#7b8969' },
+  category: { paddingHorizontal: 16, paddingVertical: 11, borderWidth: 1, borderColor: palette.border, borderRadius: 3 },
+  activeCategory: { backgroundColor: palette.primary, borderColor: palette.primary },
+  categoryText: { fontSize: 10, color: palette.muted },
   productCard: { flex: 1, maxWidth: '48%', marginBottom: 25, position: 'relative' },
-  productImage: { width: '100%', aspectRatio: .77, backgroundColor: '#edeee4', borderRadius: 3 },
-  productName: { fontSize: 12, fontWeight: '500', color: '#3f4d34', marginTop: 11 },
-  small: { fontSize: 10, color: '#98a18b', lineHeight: 17, marginTop: 5 },
-  price: { fontSize: 12, fontWeight: '600', color: '#4c603a', marginTop: 9 },
-  heart: { position: 'absolute', top: 8, end: 8, width: 29, height: 29, borderRadius: 20, backgroundColor: '#fcfbf3e8', alignItems: 'center', justifyContent: 'center' },
-  tabBar: { flexDirection: 'row', borderTopWidth: 1, borderColor: '#e6e9dc', backgroundColor: '#fcfbf8', paddingTop: 10, paddingBottom: 8 },
+  productImage: { width: '100%', aspectRatio: .77, backgroundColor: palette.surface, borderRadius: 3 },
+  productName: { fontSize: 12, fontWeight: '500', color: palette.ink, marginTop: 11 },
+  small: { fontSize: 10, color: palette.muted, lineHeight: 17, marginTop: 5 },
+  price: { fontSize: 12, fontWeight: '600', color: palette.primary, marginTop: 9 },
+  heart: { position: 'absolute', top: 8, end: 8, width: 29, height: 29, borderRadius: 20, backgroundColor: '#fdf9fce8', alignItems: 'center', justifyContent: 'center' },
+  tabBar: { flexDirection: 'row', borderTopWidth: 1, borderColor: palette.border, backgroundColor: palette.background, paddingTop: 10, paddingBottom: 8 },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 3, gap: 6 },
-  tabIcon: { fontSize: 24, color: '#a5ad96', lineHeight: 27 },
-  tabText: { fontSize: 9, color: '#a5ad96' },
-  tabActive: { color: '#52673e', fontWeight: '600' },
-  title: { fontSize: 26, fontWeight: '500', letterSpacing: -.8, color: '#3c4d31' },
-  empty: { paddingVertical: 45, fontSize: 13, lineHeight: 23, color: '#9ca78c', textAlign: 'center' },
+  tabIcon: { fontSize: 24, color: palette.muted, lineHeight: 27 },
+  tabText: { fontSize: 9, color: palette.muted },
+  tabActive: { color: palette.accent, fontWeight: '600' },
+  title: { fontSize: 26, fontWeight: '500', letterSpacing: -.8, color: palette.primary },
+  empty: { paddingVertical: 45, fontSize: 13, lineHeight: 23, color: palette.muted, textAlign: 'center' },
   emptyWrap: { marginTop: 25 },
-  action: { backgroundColor: '#303d32', paddingVertical: 17, paddingHorizontal: 23, borderRadius: 3, alignItems: 'center' },
-  actionSecondary: { backgroundColor: '#e6ecda', borderWidth: 1, borderColor: '#cbd6ba' },
+  action: { backgroundColor: palette.primary, paddingVertical: 17, paddingHorizontal: 23, borderRadius: 3, alignItems: 'center' },
+  actionSecondary: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
   actionText: { color: 'white', fontSize: 12, fontWeight: '500' },
-  shippingNote: { padding: 17, backgroundColor: '#eef2e4', fontSize: 11, lineHeight: 20, color: '#81936b', marginTop: 24, borderRadius: 3 },
-  cartItem: { paddingVertical: 22, borderBottomWidth: 1, borderColor: '#e2e8d7', alignItems: 'flex-start' },
+  shippingNote: { padding: 17, backgroundColor: palette.surface, fontSize: 11, lineHeight: 20, color: palette.muted, marginTop: 24, borderRadius: 3 },
+  cartItem: { paddingVertical: 22, borderBottomWidth: 1, borderColor: palette.border, alignItems: 'flex-start' },
   cartImage: { width: 85, height: 120, borderRadius: 2 },
-  qtyButton: { width: 29, height: 29, borderWidth: 1, borderColor: '#dce4ce', alignItems: 'center', justifyContent: 'center' },
-  remove: { fontSize: 10, color: '#a98c75' },
+  qtyButton: { width: 29, height: 29, borderWidth: 1, borderColor: palette.border, alignItems: 'center', justifyContent: 'center' },
+  remove: { fontSize: 10, color: palette.muted },
   totalRow: { justifyContent: 'space-between', marginVertical: 20 },
-  total: { fontSize: 21, fontWeight: '500', color: '#4d603b' },
-  hint: { fontSize: 9, textAlign: 'center', color: '#9ba78b', marginTop: 15 },
+  total: { fontSize: 21, fontWeight: '500', color: palette.primary },
+  hint: { fontSize: 9, textAlign: 'center', color: palette.muted, marginTop: 15 },
   field: { gap: 9, marginBottom: 20 },
-  input: { borderWidth: 1, borderColor: '#dce4cf', borderRadius: 3, padding: 14, fontSize: 13, color: '#303d32', backgroundColor: '#fffefa' },
-  modalHeader: { padding: 18, paddingHorizontal: 23, borderBottomWidth: 1, borderColor: '#e6eadc', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  close: { fontSize: 28, color: '#7a8d63', paddingHorizontal: 5 },
+  input: { borderWidth: 1, borderColor: palette.border, borderRadius: 3, padding: 14, fontSize: 13, color: palette.ink, backgroundColor: '#fffcfe' },
+  modalHeader: { padding: 18, paddingHorizontal: 23, borderBottomWidth: 1, borderColor: palette.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  close: { fontSize: 28, color: palette.accent, paddingHorizontal: 5 },
   detailImage: { width: '100%', height: 350 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 13 },
   swatch: { width: 29, height: 29, borderRadius: 15, borderWidth: 1, borderColor: '#00000010' },
-  selectedSwatch: { borderColor: '#465c33', borderWidth: 3 },
-  size: { width: 44, height: 40, borderWidth: 1, borderColor: '#d6e0c7', alignItems: 'center', justifyContent: 'center', borderRadius: 2 },
-  selectedSize: { backgroundColor: '#303d32', borderColor: '#303d32' },
-  sizeText: { fontSize: 11, color: '#71865b' },
-  sticky: { paddingHorizontal: 22, paddingVertical: 14, borderTopWidth: 1, borderColor: '#e6eadc', backgroundColor: '#fcfbf8' },
+  selectedSwatch: { borderColor: palette.accent, borderWidth: 3 },
+  size: { width: 44, height: 40, borderWidth: 1, borderColor: palette.border, alignItems: 'center', justifyContent: 'center', borderRadius: 2 },
+  selectedSize: { backgroundColor: palette.primary, borderColor: palette.primary },
+  sizeText: { fontSize: 11, color: palette.muted },
+  sticky: { paddingHorizontal: 22, paddingVertical: 14, borderTopWidth: 1, borderColor: palette.border, backgroundColor: palette.background },
   error: { fontSize: 12, lineHeight: 21, color: '#b3684c', paddingVertical: 15 },
-  payment: { backgroundColor: '#edf3e1', borderWidth: 1, borderColor: '#c2d3a9', borderRadius: 3, padding: 20 },
-  confirmCheck: { fontSize: 45, color: '#83a15f', textAlign: 'center', marginVertical: 25 },
-  orderCard: { marginVertical: 25, padding: 21, backgroundColor: '#f0f3e8', borderRadius: 4 },
-  reference: { fontSize: 16, fontWeight: '600', letterSpacing: .7, color: '#607d42', textAlign: 'center' },
-  orderStatus: { fontSize: 11, color: '#8da175', marginVertical: 15, textAlign: 'center' },
-  step: { width: 25, height: 25, borderRadius: 13, backgroundColor: '#cbd6bc', alignItems: 'center', justifyContent: 'center' },
-  orderItem: { borderTopWidth: 1, borderColor: '#dfe6d2', marginTop: 12, paddingTop: 12 },
+  payment: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 3, padding: 20 },
+  confirmCheck: { fontSize: 45, color: palette.accent, textAlign: 'center', marginVertical: 25 },
+  orderCard: { marginVertical: 25, padding: 21, backgroundColor: palette.surface, borderRadius: 4 },
+  reference: { fontSize: 16, fontWeight: '600', letterSpacing: .7, color: palette.primary, textAlign: 'center' },
+  orderStatus: { fontSize: 11, color: palette.muted, marginVertical: 15, textAlign: 'center' },
+  step: { width: 25, height: 25, borderRadius: 13, backgroundColor: '#cbb5ce', alignItems: 'center', justifyContent: 'center' },
+  orderItem: { borderTopWidth: 1, borderColor: palette.border, marginTop: 12, paddingTop: 12 },
   thumb: { width: 40, height: 53, borderRadius: 2 },
   offline: { backgroundColor: '#f5eedf', paddingVertical: 8, paddingHorizontal: 15, alignItems: 'center' },
 })

@@ -1,6 +1,6 @@
-# Épure
+# MT_LUXE — Accessories & Bags
 
-A complete Algerian French/Arabic clothing storefront, with an editorial, mobile-first design and prices in Algerian dinars (DZD / DA / د.ج).
+A complete Algerian French/Arabic storefront, with MT_LUXE branding, a plum-and-ivory mobile-first design, and prices in Algerian dinars (DZD / DA / د.ج).
 
 **Stack:** Django REST Framework · PostgreSQL · Vite · React · TypeScript · React Native Web · Expo / React Native · Docker Compose.
 
@@ -112,12 +112,17 @@ npx eas-cli build --profile preview --platform android
 - New orders wait for a manually confirmed delivery fee. In the order editor, enter a fee (0 for free delivery) and save to publish the final payment in customer tracking. Updating customer details or status alone does not confirm a fee. **Catégories & livraison** stores an optional reference tariff that the administrator can explicitly select for an order; it is never applied automatically.
 - Product deletion preserves order snapshots and is blocked while active or delivered orders still need that product for inventory/returns.
 - Inventory, order, and delivered-sales overview.
+- **Page d’accueil**: edit the hero with French/Arabic text, photo uploads or URLs, optional mobile photos, separate desktop/mobile cropping, button labels/internal links, and optional photo captions. Desktop/mobile previews support both languages. Changes are drafts until **Publier la page d’accueil**; **Annuler les modifications** restores the last publication.
 
 Inventory is tracked per product; sizes and colors are selectable attributes of that product.
 
 Migration `0002_inventory_categories` preserves existing orders and converts old checkout deductions for pending/preparing/shipped orders into reservations. Already delivered orders stay deducted. Uploaded images persist in the `django-media` Docker volume, served by Nginx; local development uses `backend/media/`.
 
 Migration `0003_manual_delivery_confirmation` preserves existing order prices as confirmed quotes. New orders have `shipping_confirmed: false` until an administrator saves their delivery fee.
+
+Landing content is stored in the database (`StoreSetting`, key `landing`), with initial defaults from `shared/landing.json`. Publishing survives restarts and supplies the native app’s hero text and photo too. Uploaded landing photos use `/media/landing/` in the persistent media volume.
+
+The former editorial section below the products and its navigation link have been removed. Legacy `editorial` data remains in the API document for compatibility, but is no longer rendered or exposed by the editor. Migration `0004_mt_luxe_brand` hides the former section and updates untouched hero defaults, preserving custom copy and uploaded photos.
 
 ## API
 
@@ -130,6 +135,7 @@ Migration `0003_manual_delivery_confirmation` preserves existing order prices as
 | POST / PUT / PATCH / DELETE | `/api/categories/…` | Staff + CSRF |
 | POST (multipart `image`) | `/api/admin/images/` | Staff + CSRF |
 | GET / PATCH | `/api/settings/delivery/` | Public read / Staff + CSRF write |
+| GET / PUT | `/api/settings/landing/` | Public read / Staff + CSRF write |
 | GET | `/api/auth/session/` | Session state and CSRF token |
 | POST | `/api/auth/login/` | CSRF token required |
 | POST | `/api/auth/logout/` | Staff + CSRF |
@@ -141,6 +147,8 @@ Migration `0003_manual_delivery_confirmation` preserves existing order prices as
 | PATCH | `/api/admin/orders/{id}/` | Staff + CSRF |
 
 Order listing accepts `status`, `search`, `from`, and `to` query parameters (dates: `YYYY-MM-DD`, Algeria timezone). Product responses include `stock` (physical), `reserved`, and `available_stock`.
+
+Landing PUT replaces the complete `hero` and `editorial` document returned by GET. Both languages require a title; optional text may be blank. Image positions are percentages (0–100). Button links must target `/`, `/boutique` (including filters), or a `/produit/{id}/…` page. Image uploads accept the optional multipart field `purpose=landing` (default: `products`).
 
 Checkout example:
 
@@ -179,7 +187,7 @@ E2E_BASE_URL=http://localhost:8080 npm run test:e2e
 
 The browser suite covers catalog search/filtering, favorites, French/Arabic switching, mobile cart persistence, real checkout, tracking, product CRUD, inventory edits, order status updates, shareable product URLs, copied links, refresh/back/forward navigation, URL-based shop filters, grid layouts, empty states, and mobile RTL product pages. It creates clearly named `E2E` test orders.
 
-The backend suite covers fixed delivery fees, order editing/filtering, image validation/uploads, category management, reservations, overselling, delivery/return idempotency, migration of existing inventory, phone normalization, privacy, authentication, and CSRF. PostgreSQL also runs concurrent checkout and repeated delivery/return tests.
+The backend suite covers manual delivery confirmation, order editing/filtering, image validation/uploads, category management, reservations, overselling, delivery/return idempotency, migration of existing inventory, phone normalization, privacy, authentication, and CSRF. PostgreSQL also runs concurrent checkout and repeated delivery/return tests. Landing tests cover staff-only publication, CSRF, bilingual persistence, invalid content rejection, uploads, draft isolation/undo, responsive previews, and the rendered storefront branding audit.
 
 ## Project layout
 
@@ -190,6 +198,7 @@ backend/config/         Django configuration
 backend/store/          Models, API, seed command, migrations, tests
 shared/catalog.json     Initial bilingual demonstration catalog
 shared/market.json      Algerian currency, locale and contact configuration
+shared/landing.json     Default bilingual landing-page content
 mobile/                 Expo / React Native iOS and Android app
 public/                 PWA assets and service worker
 docker/                 Nginx reverse-proxy configuration
@@ -199,6 +208,6 @@ compose.yaml            Web + Django + PostgreSQL
 
 ## Configuration
 
-The brand, catalog, prices, copy, and imagery are demonstration content. Product data is initially seeded from `shared/catalog.json`, then managed in the database; restarting does not reset inventory or restore deleted products. Catalog imagery uses Unsplash image URLs. The website uses Google Fonts with local system-font fallbacks.
+Brand artwork is derived from the supplied MT_LUXE logo. `public/brand/` contains the cropped artwork; `shared/brand.ts` and `src/brand.css` define the palette. `scripts/prepare_brand_assets.py /path/to/original.jpeg` regenerates the logo and installable app icons using Pillow. The default catalog, prices, copy, and imagery are demonstration content. Product data is initially seeded from `shared/catalog.json`, then managed in the database; restarting does not reset inventory or restore deleted products. Catalog imagery uses Unsplash image URLs. The website uses Google Fonts with local system-font fallbacks. Set `contact_email` in `shared/market.json` when the store’s real address is available; no placeholder email is displayed.
 
 Use `DEBUG=0`, your deployment hosts/origins, a private `SECRET_KEY`, and `COOKIE_SECURE=1` behind HTTPS for a deployed installation. PWA installation requires HTTPS or localhost. Cash on delivery is implemented; no online payment processor, SMS provider, or carrier API is configured. Tracking numbers and delivery statuses are managed in the dashboard.

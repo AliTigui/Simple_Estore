@@ -14,7 +14,7 @@ export function ProductPage({ id, onAdded, onOpen }: { id: number; onAdded: () =
   const returnTo = typeof previous === 'string' && (previous === '/' || previous.startsWith('/boutique')) ? previous : '/boutique'
   useEffect(() => {
     if (!product) return
-    document.title = `${product[`name_${lang}`]} — Épure Algérie`
+    document.title = `${product[`name_${lang}`]} — MT_LUXE`
     const description = document.querySelector('meta[name="description"]')
     const oldDescription = description?.getAttribute('content') || ''
     description?.setAttribute('content', product[`description_${lang}`])
