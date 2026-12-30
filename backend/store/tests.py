@@ -1,9 +1,11 @@
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
 from tempfile import TemporaryDirectory
 from io import BytesIO
+from unittest.mock import patch
 from PIL import Image
 from rest_framework.test import APIClient
 from .models import Category, Product, Order, StoreSetting
@@ -12,10 +14,12 @@ from .models import Category, Product, Order, StoreSetting
 class CommerceTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        call_command("seed", verbosity=0)
+        with patch.dict("os.environ", {"ADMIN_USERNAME": "", "ADMIN_PASSWORD": ""}):
+            call_command("seed", verbosity=0)
         cls.admin = get_user_model().objects.create_user(username="manager", password="TestPassword123!", is_staff=True)
 
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.product = Product.objects.first()
         self.payload = {
@@ -125,6 +129,7 @@ class CommerceTests(TestCase):
         self.assertEqual(order.items.first().name_fr, "Le t-shirt essentiel")
         self.assertIsNone(order.items.first().product)
 
+    @patch.dict("os.environ", {"ADMIN_USERNAME": "", "ADMIN_PASSWORD": ""})
     def test_seed_does_not_overwrite_stock_or_restore_deleted_catalog(self):
         Product.objects.all().delete()
         call_command("seed", verbosity=0)

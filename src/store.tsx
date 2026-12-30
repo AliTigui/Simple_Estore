@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import catalog from '../shared/catalog.json'
 import { api } from './api'
 import type { CartItem, Category, Color, Lang, Product } from './types'
 import { formatMoney } from '../shared/market'
-import { availableStock } from '../shared/inventory'
+import { remainingColorStock } from '../shared/inventory'
 import { defaultLanding, type LandingContent } from '../shared/landing'
+import { defaultProfile, type StoreProfile } from '../shared/profile'
 
 function readStored<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback } catch { return fallback }
@@ -14,10 +14,11 @@ function persist(key: string, value: unknown) {
 }
 const useStoreState = () => {
   const [lang, setLang] = useState<Lang>(() => readStored<Lang>('epure-lang', 'fr') === 'ar' ? 'ar' : 'fr')
-  const [products, setProducts] = useState<Product[]>(catalog)
+  const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>(initialCategories)
   const [shippingFee, setShippingFee] = useState(0)
   const [landing, setLanding] = useState<LandingContent>(defaultLanding)
+  const [profile, setProfile] = useState<StoreProfile>(defaultProfile)
   const [landingReady, setLandingReady] = useState(false)
   const refreshLanding = useCallback(async () => {
     const data = await api<LandingContent>('/settings/landing/')
@@ -40,6 +41,7 @@ const useStoreState = () => {
   const t = (fr: string, ar: string) => lang === 'fr' ? fr : ar
   const money = (amount: number | string) => formatMoney(amount, lang)
   const refreshProducts = useCallback(async () => {
+    setLoading(true)
     try {
       const [data, categoryData, delivery] = await Promise.all([
         api<Product[]>('/products/'), api<Category[]>('/categories/'),
@@ -56,6 +58,7 @@ const useStoreState = () => {
   useEffect(() => {
     void refreshProducts()
     void refreshLanding().catch(() => {})
+    void api<StoreProfile>('/settings/profile/').then(setProfile).catch(() => {})
     api<{ authenticated: boolean }>('/auth/session/').then(data => setAuthenticated(data.authenticated)).catch(() => {})
   }, [refreshProducts, refreshLanding])
   useEffect(() => {
@@ -76,8 +79,7 @@ const useStoreState = () => {
       setToast(t('20 pièces maximum par taille et couleur.', 'الحد الأقصى ٢٠ قطعة لكل مقاس ولون.'))
       return false
     }
-    const reserved = cart.filter(item => item.product.id === product.id).reduce((sum, item) => sum + item.quantity, 0)
-    if (reserved + quantity > availableStock(product)) {
+    if (!product.sizes.includes(size) || quantity > remainingColorStock(product, color.hex, cart)) {
       setToast(t('Le stock disponible a été atteint.', 'تم بلوغ الكمية المتوفرة.'))
       return false
     }
@@ -91,7 +93,7 @@ const useStoreState = () => {
   const toggleFavorite = (id: number) => setFavorites(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
   const count = cart.reduce((sum, item) => sum + item.quantity, 0)
   const subtotal = cart.reduce((sum, item) => sum + Number(item.product.price) * item.quantity, 0)
-  return { lang, setLang, t, money, products, categories, shippingFee, landing, setLanding, landingReady, refreshLanding, refreshProducts, online, loading, authenticated, setAuthenticated, cart, setCart, addToCart, count, subtotal, favorites, toggleFavorite, toast, setToast }
+  return { lang, setLang, t, money, products, categories, shippingFee, landing, setLanding, landingReady, refreshLanding, refreshProducts, profile, setProfile, online, loading, authenticated, setAuthenticated, cart, setCart, addToCart, count, subtotal, favorites, toggleFavorite, toast, setToast }
 }
 const StoreContext = createContext<ReturnType<typeof useStoreState> | null>(null)
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -105,10 +107,6 @@ export function useStore() {
 }
 const initialCategories = [
   { id: 'all', fr: 'Tout voir', ar: 'عرض الكل' },
-  { id: 'tshirts', fr: 'T-shirts', ar: 'تيشيرتات' },
-  { id: 'chemises', fr: 'Chemises', ar: 'قمصان' },
-  { id: 'pantalons', fr: 'Pantalons', ar: 'بناطيل' },
-  { id: 'mailles', fr: 'Mailles', ar: 'كنزات' },
 ]
 export const statuses = {
   pending: ['Confirmée', 'مؤكد'],

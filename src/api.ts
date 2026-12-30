@@ -5,10 +5,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const arabic = document.documentElement.lang === 'ar'
   const response = await fetch(`${base}${path}`, {
     ...options,
+    signal: options.signal || AbortSignal.timeout(30000),
     credentials: 'include',
     headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(csrfToken ? { 'X-CSRFToken': csrfToken } : {}), ...options.headers },
   }).catch(() => { throw new Error(arabic ? 'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول مجدداً.' : 'Connexion au serveur impossible. Vérifiez votre connexion et réessayez.') })
-  const data = await response.json().catch(() => ({}))
+  if (response.status === 204) return undefined as T
+  const data = await response.json().catch(() => { throw new Error(arabic ? 'الخدمة غير متاحة مؤقتاً. حاول مجدداً.' : 'Service momentanément indisponible. Veuillez réessayer.') })
   if (!response.ok) {
     const message = data.detail || Object.entries(data).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(' ') : JSON.stringify(value)}`).join('\n')
     const translated: Record<string, string> = {
@@ -19,7 +21,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       "Cette transition de statut n'est pas autorisée.": 'لا يمكن تغيير حالة الطلب بهذه الطريقة.',
       'Stock insuffisant. Veuillez réessayer.': 'المخزون غير كافٍ. يرجى المحاولة مجدداً.',
     }
-    throw new Error(arabic ? (translated[message] || (response.status === 403 ? 'يرجى تسجيل الدخول للمتابعة.' : response.status === 429 ? 'طلبات كثيرة. يرجى الانتظار قليلاً ثم المحاولة مجدداً.' : 'تعذر إتمام العملية. تحقق من المعلومات المدخلة وحاول مجدداً.')) : message || `Erreur ${response.status}`)
+    throw new Error(arabic ? (translated[message] || (response.status === 403 ? 'يرجى تسجيل الدخول للمتابعة.' : response.status === 429 ? 'طلبات كثيرة. يرجى الانتظار قليلاً ثم المحاولة مجدداً.' : 'تعذر إتمام العملية. تحقق من المعلومات المدخلة وحاول مجدداً.')) : response.status === 429 ? 'Trop de demandes. Veuillez patienter avant de réessayer.' : message || `Erreur ${response.status}`)
   }
   if (data.csrfToken) csrfToken = data.csrfToken
   return data as T

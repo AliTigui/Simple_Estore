@@ -3,6 +3,10 @@ from .models import Category, Product, Order, OrderItem
 from django import forms
 from django.db import transaction
 
+admin.site.site_header = "MT_LUXE — Administration"
+admin.site.site_title = "MT_LUXE"
+admin.site.index_title = "Gestion de la boutique"
+
 
 admin.site.register(Category)
 
@@ -14,17 +18,20 @@ class ProductForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        if data.get("stock", 0) < self.instance.reserved:
+        if self.instance.stock < self.instance.reserved:
             raise forms.ValidationError("Le stock doit couvrir les réservations. Utilisez la gestion de la boutique.")
         return data
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductForm
-    readonly_fields = ("stock", "reserved")
+    readonly_fields = ("stock", "reserved", "stock_by_color", "colors", "sizes", "size_type")
     list_display = ("name_fr", "category", "price", "stock")
     list_filter = ("category", "gender")
     search_fields = ("name_fr", "name_ar")
+
+    def has_add_permission(self, request):
+        return False
 
     @transaction.atomic
     def save_model(self, request, obj, form, change):

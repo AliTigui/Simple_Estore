@@ -3,6 +3,7 @@ import { ArrowUpRight } from 'lucide-react'
 import type { LandingContent, LandingSection } from '../../shared/landing'
 import type { Lang } from '../types'
 import { StoreLink } from '../navigation'
+import { StoreImage } from './StoreImage'
 
 const imageStyle = (section: LandingSection): CSSProperties => ({
   '--image-position': `${section.image_x}% ${section.image_y}%`,
@@ -10,10 +11,7 @@ const imageStyle = (section: LandingSection): CSSProperties => ({
 } as CSSProperties)
 
 function LandingImage({ section, lang, hero, previewMobile }: { section: LandingSection; lang: Lang; hero?: boolean; previewMobile?: boolean }) {
-  return <picture>
-    {section.mobile_image && <source media={previewMobile === undefined ? '(max-width: 480px)' : previewMobile ? '(min-width: 0px)' : '(min-width: 99999px)'} srcSet={section.mobile_image}/>}
-    <img className={hero ? 'hero-image' : undefined} src={section.image} alt={section.image_alt[lang]} style={imageStyle(section)} loading={hero ? 'eager' : 'lazy'} fetchPriority={hero ? 'high' : 'auto'}/>
-  </picture>
+  return <StoreImage className={hero ? 'hero-image' : undefined} src={section.image} mobileSrc={section.mobile_image} mobileMedia={previewMobile === undefined ? '(max-width: 480px)' : previewMobile ? '(min-width: 0px)' : '(min-width: 99999px)'} alt={section.image_alt[lang]} style={imageStyle(section)} loading={hero ? 'eager' : 'lazy'} fetchPriority={hero ? 'high' : 'auto'}/>
 }
 
 export function LandingHero({ content, lang, previewMobile }: { content: LandingContent['hero']; lang: Lang; previewMobile?: boolean }) {

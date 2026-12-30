@@ -4,21 +4,24 @@ import { api, json } from '../api'
 import { statuses, useStore } from '../store'
 import type { Order } from '../types'
 import { NativeButton } from './NativeButton'
+import { checkoutKey, clearCheckoutAttempt } from '../checkoutAttempt'
 
 export function Checkout({ onSuccess, onBack }: { onSuccess: (order: Order) => void; onBack: () => void }) {
-  const { cart, setCart, subtotal, t, money, lang, refreshProducts } = useStore()
+  const { cart, setCart, subtotal, t, money, lang, refreshProducts, online } = useStore()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (busy || !cart.length) return
+    if (busy || !cart.length || !online) return
     setBusy(true); setError('')
     const data = new FormData(event.currentTarget)
     try {
-      const order = await api<Order>('/orders/', json('POST', {
+      const payload = {
         first_name: data.get('first_name'), last_name: data.get('last_name'), phone: data.get('phone'), address: data.get('address'),
         items: cart.map(item => ({ product_id: item.product.id, size: item.size, color_hex: item.color.hex, quantity: item.quantity })),
-      }))
+      }
+      const order = await api<Order>('/orders/', { ...json('POST', payload), headers: { 'Idempotency-Key': checkoutKey(payload) } })
+      clearCheckoutAttempt()
       setCart([]); void refreshProducts(); onSuccess(order)
     } catch (err) { setError(err instanceof Error && !err.message.includes('fetch') ? err.message : t('Connexion au serveur impossible. Votre panier est conservé. Réessayez dans un instant.', 'تعذر الاتصال بالخادم. تم الاحتفاظ بسلتك. يرجى المحاولة مجدداً.')); void refreshProducts() }
     finally { setBusy(false) }
@@ -27,17 +30,17 @@ export function Checkout({ onSuccess, onBack }: { onSuccess: (order: Order) => v
     <form className="checkout-form" onSubmit={submit}>
       <button className="text-link" type="button" onClick={onBack}><ArrowLeft size={15}/>{t('Retour au panier', 'العودة إلى السلة')}</button>
       <div className="section-number"><span>01</span><h3>{t('Vos coordonnées', 'معلوماتك')}</h3></div>
-      <p className="muted">{t('Encore un petit pas. Vos essentiels arrivent bientôt.', 'خطوة أخيرة وتصبح قطعك المفضلة في الطريق إليك.')}</p>
+      <p className="muted">{t('Indiquez les coordonnées à utiliser pour cette livraison.', 'أدخل بيانات التواصل والعنوان لهذا التوصيل.')}</p>
       <div className="form-row"><label>{t('Prénom', 'الاسم الأول')}<input name="first_name" autoComplete="given-name" placeholder={t('Votre prénom', 'اسمك الأول')} maxLength={80} required/></label><label>{t('Nom', 'اسم العائلة')}<input name="last_name" autoComplete="family-name" placeholder={t('Votre nom', 'اسم العائلة')} maxLength={80} required/></label></div>
       <label>{t('Numéro de téléphone', 'رقم الهاتف')}<input name="phone" type="tel" autoComplete="tel" dir="ltr" placeholder="+213 6 12 34 56 78" maxLength={25} required/><small>{t('Numéro algérien : 05, 06, 07… ou +213. Pour vous joindre à la livraison.', 'رقم جزائري: 05، 06، 07… أو 213+. للتواصل معك عند التوصيل.')}</small></label>
       <label>{t('Adresse de livraison', 'عنوان التوصيل')}<textarea name="address" autoComplete="street-address" placeholder={t('Rue, numéro, commune, wilaya et code postal', 'الشارع، الرقم، البلدية، الولاية والرمز البريدي')} minLength={10} maxLength={500} rows={3} required/></label>
       <div className="section-number"><span>02</span><h3>{t('Paiement en toute simplicité', 'الدفع بكل سهولة')}</h3></div>
       <div className="payment-option"><Banknote size={25}/><div><strong>{t('Paiement à la livraison', 'الدفع عند الاستلام')}</strong><p>{t('Réglez en espèces à la réception de votre colis.', 'ادفع نقداً عند استلام طلبك.')}</p></div><CheckCircle2 size={19}/></div>
       {error && <div className="form-error error-box" role="alert">{error}</div>}
-       <button className="button primary full-width" type="submit" disabled={busy || !cart.length}>{busy ? t('Confirmation en cours…', 'جارٍ تأكيد الطلب…') : t('Confirmer ma commande', 'تأكيد الطلب')}<LockKeyhole size={16}/></button>
+      <button className="button primary full-width" type="submit" disabled={busy || !cart.length || !online}>{busy ? t('Confirmation en cours…', 'جارٍ تأكيد الطلب…') : t('Confirmer ma commande', 'تأكيد الطلب')}<LockKeyhole size={16}/></button>
       <p className="checkout-hint">{t('Aucun compte nécessaire. Vos informations restent privées.', 'لا حاجة لإنشاء حساب. معلوماتك تبقى خاصة.')}</p>
     </form>
-    <aside className="checkout-recap"><p className="eyebrow">{t('VOTRE SÉLECTION', 'اختياراتك')}</p>{cart.map((item, i) => <div className="recap-item" key={i}><div className="recap-photo"><img src={item.product.image} alt=""/><span>{item.quantity}</span></div><div><h4>{item.product[`name_${lang}`]}</h4><small>{item.size} / {item.color[`name_${lang}`]}</small></div><strong>{money(Number(item.product.price) * item.quantity)}</strong></div>)}<div className="cart-summary"><div className="summary-total"><span>{t('Sous-total produits', 'مجموع المنتجات')}</span><strong>{money(subtotal)}</strong></div><p className="checkout-hint">{t('Hors livraison. Retrouvez les frais et le montant final dans le suivi une fois fixés par la boutique.', 'بدون رسوم التوصيل. ستجد الرسوم والمبلغ النهائي في تتبع الطلب بعد تحديدها من المتجر.')}</p></div><p className="recap-delivery"><Truck size={19}/>{t('Chez vous dans 2 à 4 jours ouvrés.', 'يصلك خلال ٢ إلى ٤ أيام عمل.')}</p></aside>
+    <aside className="checkout-recap"><p className="eyebrow">{t('VOTRE SÉLECTION', 'اختياراتك')}</p>{cart.map((item, i) => <div className="recap-item" key={i}><div className="recap-photo"><img src={item.product.image} alt=""/><span>{item.quantity}</span></div><div><h4>{item.product[`name_${lang}`]}</h4><small>{item.size} / {item.color[`name_${lang}`]}</small></div><strong>{money(Number(item.product.price) * item.quantity)}</strong></div>)}<div className="cart-summary"><div className="summary-total"><span>{t('Sous-total produits', 'مجموع المنتجات')}</span><strong>{money(subtotal)}</strong></div><p className="checkout-hint">{t('Hors livraison. Retrouvez les frais et le montant final dans le suivi une fois fixés par la boutique.', 'بدون رسوم التوصيل. ستجد الرسوم والمبلغ النهائي في تتبع الطلب بعد تحديدها من المتجر.')}</p></div><p className="recap-delivery"><Truck size={19}/>{t('Délai confirmé par la boutique.', 'يؤكد المتجر موعد التوصيل.')}</p></aside>
   </div>
 }
 

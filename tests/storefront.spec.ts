@@ -5,9 +5,9 @@ test('catalog search, combined filters, favorites and instant RTL', async ({ pag
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/')
   await expect(page.locator('.announcement')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'L’essentiel, simplement.' })).toBeVisible()
+  await expect(page.locator('.landing-hero h1')).toBeVisible()
   await page.getByRole('button', { name: 'Rechercher', exact: true }).click()
-  await page.getByPlaceholder('Une chemise, un t-shirt, une envie…').fill('Oxford')
+  await page.getByRole('textbox', { name: 'Rechercher un produit', exact: true }).fill('Oxford')
   await page.getByRole('button', { name: 'Lancer la recherche' }).click()
   await expect(page.locator('.product-card')).toHaveCount(1)
   await expect(page.locator('.product-title')).toHaveText('La chemise Oxford')
@@ -33,7 +33,7 @@ test('mobile cart persists and the full checkout is tracked', async ({ page }) =
   await page.goto('/')
   await page.locator('.product-title').first().click()
   await page.getByRole('button', { name: 'Ajouter au panier', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('Choisissez votre taille')
+  await expect(page.getByRole('alert')).toContainText('Choisissez une taille ou des dimensions')
   await page.locator('.size-options').getByRole('button', { name: 'M', exact: true }).click()
   await page.getByRole('button', { name: 'Ajouter au panier', exact: true }).click()
   await expect(page.locator('.cart-item')).toHaveCount(1)
@@ -135,7 +135,7 @@ test('small-screen Arabic storefront has no horizontal overflow', async ({ page 
 test('shop search and shareable product pages survive refresh, back and new tabs', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/boutique')
-  await expect(page.getByRole('heading', { name: 'Votre style. Vos essentiels.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'La boutique', level: 1, exact: true })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Rechercher dans la boutique' }).fill('t-shirt essentiel')
   await expect(page.locator('.shop-product-grid .product-card')).toHaveCount(1)
   const searchUrl = page.url()
@@ -173,7 +173,7 @@ test('shop URLs restore combined filters, grid layout and empty-state recovery',
   await page.reload()
   await expect(page.locator('.shop-product-grid .product-card')).toHaveCount(1)
   await page.getByRole('searchbox', { name: 'Rechercher dans la boutique' }).fill('introuvable 123')
-  await expect(page.getByRole('heading', { name: 'On n’a pas encore trouvé votre pièce.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Aucun produit trouvé.' })).toBeVisible()
   await page.getByRole('button', { name: 'Voir toute la collection', exact: true }).click()
   await expect(page).toHaveURL(/\/boutique$/)
   await expect(page.locator('.shop-product-grid .product-card')).toHaveCount(8)
@@ -261,7 +261,7 @@ test('admin uploads photos, adds categories, sets fees, filters orders and handl
 
     const orderResponse = await request.post('/api/orders/', { data: {
       first_name: 'Photo', last_name: 'E2E', phone: '0612345678', address: '12 Rue des Tests, Alger 16000',
-      items: [{ product_id: productId, size: 'M', color_hex: '#e6dfcf', quantity: 3 }],
+      items: [{ product_id: productId, size: product.sizes[0], color_hex: '#e6dfcf', quantity: 3 }],
     } })
     expect(orderResponse.status()).toBe(201)
     const order = await orderResponse.json()

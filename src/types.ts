@@ -1,6 +1,6 @@
 export type Lang = 'fr' | 'ar'
 export type Category = { id: string; fr: string; ar: string }
-export type Color = { name_fr: string; name_ar: string; hex: string }
+export type Color = { name_fr: string; name_ar: string; hex: string; stock?: number; reserved?: number; available_stock?: number }
 export type Product = {
   id: number
   name_fr: string
@@ -14,6 +14,8 @@ export type Product = {
   image: string
   colors: Color[]
   sizes: string[]
+  size_type?: 'standard' | 'dimensions'
+  stock_by_color?: boolean
   stock: number
   reserved?: number
   available_stock?: number

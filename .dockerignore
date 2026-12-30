@@ -5,6 +5,8 @@ dist
 **/__pycache__
 **/*.sqlite3
 .env
+.env.production
+backups
 test-results
 playwright-report
 mobile/node_modules

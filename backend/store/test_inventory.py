@@ -7,6 +7,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from rest_framework.test import APIClient
 from .models import Category, Product, StoreSetting
+from uuid import uuid4
 
 
 class InventoryMigrationTests(TransactionTestCase):
@@ -40,7 +41,8 @@ class InventoryMigrationTests(TransactionTestCase):
             self.assertEqual(after.category_id, "tshirts")
             self.assertEqual(list(current.get_model("store", "Order").objects.order_by("pk").values()), snapshot)
         finally:
-            MigrationExecutor(connection).migrate([("store", "0003_manual_delivery_confirmation")])
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes("store"))
 
 
 @skipUnless(connection.vendor == "postgresql", "Row-lock concurrency is verified against PostgreSQL.")
@@ -84,6 +86,25 @@ class ConcurrentInventoryTests(TransactionTestCase):
         self.assertEqual(sorted(statuses), [201, 400])
         self.product.refresh_from_db()
         self.assertEqual((self.product.stock, self.product.reserved), (2, 2))
+
+    def test_concurrent_checkout_retries_create_one_order(self):
+        key = str(uuid4())
+        codes = self.race(lambda client: client.post("/api/orders/", self.payload, format="json", HTTP_IDEMPOTENCY_KEY=key).status_code)
+        self.assertEqual(sorted(codes), [200, 201])
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.reserved, 2)
+        self.assertEqual(self.product.orderitem_set.count(), 1)
+
+    def test_concurrent_checkouts_cannot_oversell_one_color_with_other_stock_remaining(self):
+        self.product.stock_by_color = True
+        self.product.colors[0]["stock"] = 2
+        self.product.colors.append({"hex": "#000000", "name_fr": "Noir", "name_ar": "أسود", "stock": 8})
+        self.product.stock = 10
+        self.product.save()
+        codes = self.race(lambda client: client.post("/api/orders/", self.payload, format="json").status_code)
+        self.assertEqual(sorted(codes), [201, 400])
+        self.product.refresh_from_db()
+        self.assertEqual((self.product.stock, self.product.reserved), (10, 2))
 
     def test_concurrent_delivery_and_return_requests_are_idempotent(self):
         client = APIClient()

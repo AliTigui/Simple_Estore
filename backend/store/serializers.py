@@ -7,6 +7,8 @@ from django.core.files.storage import default_storage
 from rest_framework import serializers
 from .models import Category, Order, OrderItem, Product
 from urllib.parse import urlsplit
+from PIL import Image, UnidentifiedImageError
+from .inventory import ACTIVE, reserved_by_color
 
 
 def validate_image_reference(value):
@@ -86,6 +88,18 @@ class LandingSerializer(serializers.Serializer):
     editorial = EditorialSerializer()
 
 
+class StoreProfileSerializer(serializers.Serializer):
+    legal_name = serializers.CharField(max_length=160, allow_blank=True)
+    address = serializers.CharField(max_length=500, allow_blank=True)
+    email = serializers.EmailField(max_length=254, allow_blank=True)
+    phone = serializers.CharField(max_length=25, allow_blank=True)
+    delivery = BilingualTextSerializer()
+    returns = BilingualTextSerializer()
+
+    def validate_phone(self, value):
+        return normalize_phone(value) if value else value
+
+
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
@@ -104,16 +118,22 @@ class DeliverySerializer(serializers.Serializer):
 
 
 class ImageUploadSerializer(serializers.Serializer):
-    image = serializers.ImageField()
+    image = serializers.FileField()
     purpose = serializers.ChoiceField(choices=["products", "landing"], default="products")
 
     def validate_image(self, value):
         if value.size > 5 * 1024 * 1024:
             raise serializers.ValidationError("La photo doit faire moins de 5 Mo.")
-        if value.image.format not in {"JPEG", "PNG", "WEBP"}:
-            raise serializers.ValidationError("Formats acceptés : JPEG, PNG, WebP.")
-        if value.image.width * value.image.height > 25_000_000:
-            raise serializers.ValidationError("La photo est trop grande (25 mégapixels maximum).")
+        try:
+            # Reject unsupported formats before invoking their decoders.
+            with Image.open(value, formats=["JPEG", "PNG", "WEBP"]) as image:
+                if image.width * image.height > 25_000_000:
+                    raise serializers.ValidationError("La photo est trop grande (25 mégapixels maximum).")
+                value.image_format = image.format
+                image.verify()
+            value.seek(0)
+        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+            raise serializers.ValidationError("Téléversez une image JPEG, PNG ou WebP valide.")
         return value
 
 
@@ -147,20 +167,61 @@ class ProductSerializer(serializers.ModelSerializer):
         return value
 
     def validate_sizes(self, value):
-        allowed = {"XS", "S", "M", "L", "XL", "XXL"}
-        if not isinstance(value, list) or not value or any(not isinstance(s, str) or s not in allowed for s in value):
-            raise serializers.ValidationError("Choisissez au moins une taille valide.")
-        return list(dict.fromkeys(value))
+        if not isinstance(value, list) or not 1 <= len(value) <= 20 or any(
+            not isinstance(s, str) or not s.strip() or len(s.strip()) > 80 or not s.strip().isprintable()
+            for s in value
+        ):
+            raise serializers.ValidationError("Ajoutez de 1 à 20 tailles ou dimensions, de 80 caractères maximum.")
+        return list(dict.fromkeys(s.strip() for s in value))
 
     def validate_colors(self, value):
         if not isinstance(value, list) or not value or len(value) > 12:
             raise serializers.ValidationError("Ajoutez de 1 à 12 couleurs.")
+        result = []
+        seen = set()
         for color in value:
             if not isinstance(color, dict) or not all(isinstance(color.get(key), str) and color[key].strip() for key in ("name_fr", "name_ar", "hex")) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color["hex"]):
                 raise serializers.ValidationError("Chaque couleur nécessite deux noms et un code hexadécimal.")
-        return value
+            hex_code = color["hex"].lower()
+            if hex_code in seen:
+                raise serializers.ValidationError("Chaque couleur doit avoir un code hexadécimal différent.")
+            seen.add(hex_code)
+            clean = {"hex": hex_code, "name_fr": color["name_fr"].strip(), "name_ar": color["name_ar"].strip()}
+            if any(len(clean[key]) > 100 for key in ("name_fr", "name_ar")):
+                raise serializers.ValidationError("Les noms des couleurs sont limités à 100 caractères.")
+            if "stock" in color:
+                if type(color["stock"]) is not int or not 0 <= color["stock"] <= 999999:
+                    raise serializers.ValidationError("Le stock de chaque couleur doit être un entier entre 0 et 999999.")
+                clean["stock"] = color["stock"]
+            result.append(clean)
+        return result
 
     def validate(self, attrs):
+        size_type = attrs.get("size_type", getattr(self.instance, "size_type", "standard"))
+        sizes = attrs.get("sizes", getattr(self.instance, "sizes", []))
+        if not sizes:
+            raise serializers.ValidationError({"sizes": "Ajoutez au moins une taille ou des dimensions."})
+        if size_type == "standard" and any(size not in {"XS", "S", "M", "L", "XL", "XXL", "TU"} for size in sizes):
+            raise serializers.ValidationError({"sizes": "Choisissez les tailles standard ou le mode Dimensions / texte."})
+        by_color = attrs.get("stock_by_color", getattr(self.instance, "stock_by_color", False))
+        colors = attrs.get("colors", getattr(self.instance, "colors", []))
+        if not colors:
+            raise serializers.ValidationError({"colors": "Ajoutez au moins une couleur."})
+        if self.instance and ("colors" in attrs or by_color):
+            protected = {
+                item.color.get("hex", "").lower()
+                for item in self.instance.orderitem_set.filter(order__status__in=ACTIVE | {"delivered"}).only("color")
+            }
+            if not protected.issubset({c["hex"].lower() for c in colors}):
+                raise serializers.ValidationError({"colors": "Une couleur liée à une commande active ou livrée ne peut pas être retirée. Mettez son stock disponible à zéro."})
+        if by_color:
+            reservations = reserved_by_color(self.instance) if self.instance else {}
+            for color in colors:
+                if "stock" not in color:
+                    raise serializers.ValidationError({"colors": "Renseignez le stock physique de chaque couleur."})
+                if color["stock"] < reservations.get(color["hex"].lower(), 0):
+                    raise serializers.ValidationError({"colors": f"{color['name_fr']} : le stock doit couvrir les quantités réservées."})
+            attrs["stock"] = sum(c["stock"] for c in colors)
         if attrs.get("stock", getattr(self.instance, "stock", 0)) < getattr(self.instance, "reserved", 0):
             raise serializers.ValidationError({"stock": "Le stock doit couvrir les quantités réservées."})
         price = attrs.get("price", getattr(self.instance, "price", 0))
@@ -169,12 +230,28 @@ class ProductSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"old_price": "L'ancien prix doit dépasser le prix actuel."})
         return attrs
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        reservations = reserved_by_color(instance)
+        data["colors"] = [
+            {
+                **color,
+                "reserved": reservations.get(color["hex"].lower(), 0),
+                "available_stock": max(0, color.get("stock", 0) - reservations.get(color["hex"].lower(), 0)) if instance.stock_by_color else instance.available_stock,
+            }
+            for color in instance.colors
+        ]
+        return data
+
 
 class CheckoutItemSerializer(serializers.Serializer):
     product_id = serializers.IntegerField(min_value=1)
-    size = serializers.CharField(max_length=10)
+    size = serializers.CharField(max_length=80)
     color_hex = serializers.RegexField(r"^#[a-fA-F0-9]{6}$")
     quantity = serializers.IntegerField(min_value=1, max_value=20)
+
+    def validate_color_hex(self, value):
+        return value.lower()
 
 
 class CheckoutSerializer(serializers.Serializer):

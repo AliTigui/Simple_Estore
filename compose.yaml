@@ -21,6 +21,7 @@ services:
     env_file: .env
     environment:
       POSTGRES_HOST: db
+      NUM_PROXIES: 1
     depends_on:
       db:
         condition: service_healthy
@@ -28,7 +29,7 @@ services:
       - django-static:/app/staticfiles
       - django-media:/app/media
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/products/')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz/')"]
       interval: 15s
       timeout: 5s
       retries: 10

@@ -3,6 +3,7 @@ import { Check, Edit3, Plus, Trash2, Truck } from 'lucide-react'
 import { api, json } from '../api'
 import { useStore } from '../store'
 import type { Category } from '../types'
+import { BusinessSettings } from './BusinessSettings'
 
 export function StoreSettings() {
   const { categories, shippingFee, refreshProducts, t, setToast } = useStore()
@@ -41,6 +42,7 @@ export function StoreSettings() {
     finally { setBusy(false) }
   }
   return <div className="store-settings">
+    <BusinessSettings/>
     {error && <p role="alert" className="error-box form-error">{error}</p>}
     <section className="settings-card">
       <p className="eyebrow"><Truck size={16}/>{t('LIVRAISON', 'التوصيل')}</p>

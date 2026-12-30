@@ -5,6 +5,8 @@ __pycache__/
 *.py[cod]
 *.sqlite3
 .env
+.env.production
+backups/
 backend/staticfiles/
 backend/media/
 test-results/

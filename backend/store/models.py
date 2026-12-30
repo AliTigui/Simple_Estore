@@ -35,6 +35,8 @@ class Product(models.Model):
     image = models.CharField(max_length=1000)
     colors = models.JSONField(default=list)
     sizes = models.JSONField(default=list)
+    size_type = models.CharField(max_length=12, choices=[("standard", "Tailles standard"), ("dimensions", "Dimensions / texte")], default="standard")
+    stock_by_color = models.BooleanField(default=False)
     stock = models.PositiveIntegerField(default=0)
     reserved = models.PositiveIntegerField(default=0, editable=False)
 
@@ -86,7 +88,14 @@ class OrderItem(models.Model):
     name_fr = models.CharField(max_length=160)
     name_ar = models.CharField(max_length=160)
     image = models.CharField(max_length=1000)
-    size = models.CharField(max_length=10)
+    size = models.CharField(max_length=80)
     color = models.JSONField()
     quantity = models.PositiveIntegerField()
     price = models.DecimalField(max_digits=9, decimal_places=2)
+
+
+class CheckoutAttempt(models.Model):
+    key = models.UUIDField(primary_key=True)
+    payload = models.JSONField()
+    order = models.OneToOneField(Order, null=True, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)

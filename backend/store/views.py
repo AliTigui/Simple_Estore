@@ -1,10 +1,10 @@
 from collections import Counter
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, Prefetch
 from django.core.files.storage import default_storage
 from django.utils.dateparse import parse_date
 from django.middleware.csrf import get_token
@@ -17,15 +17,30 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
-from .models import Category, Product, Order, OrderItem, StoreSetting
+from .models import Category, Product, Order, OrderItem, StoreSetting, CheckoutAttempt
 from .serializers import ProductSerializer, CheckoutSerializer, OrderSerializer, TrackingSerializer, CategorySerializer, DeliverySerializer, ImageUploadSerializer, AdminOrderSerializer, LandingSerializer
-from .inventory import update_order
+from .inventory import ACTIVE, update_order, reserved_by_color
 from .landing import landing_content
+from .serializers import StoreProfileSerializer
+import json
+from io import BytesIO
+from django.core.files.base import ContentFile
+from PIL import Image, ImageOps
 
 
 class ProductViewSet(viewsets.ModelViewSet):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action in ("list", "retrieve"):
+            queryset = queryset.prefetch_related(Prefetch(
+                "orderitem_set",
+                queryset=OrderItem.objects.filter(order__status__in=ACTIVE).only("product_id", "quantity", "color"),
+                to_attr="active_color_items",
+            ))
+        return queryset
 
     def get_permissions(self):
         return [] if self.action in ("list", "retrieve") else [IsAdminUser()]
@@ -63,7 +78,8 @@ class DeliveryView(APIView):
         return [] if self.request.method == "GET" else [IsAdminUser()]
 
     def get(self, request):
-        return Response(StoreSetting.objects.get(key="delivery").value)
+        stored = StoreSetting.objects.filter(key="delivery").first()
+        return Response(stored.value if stored else {"shipping_fee": "0.00"})
 
     def patch(self, request):
         serializer = DeliverySerializer(data=request.data)
@@ -87,6 +103,22 @@ class LandingView(APIView):
         return Response(serializer.validated_data)
 
 
+class StoreProfileView(APIView):
+    def get_permissions(self):
+        return [] if self.request.method == "GET" else [IsAdminUser()]
+
+    def get(self, request):
+        defaults = json.loads((settings.BASE_DIR.parent / "shared" / "profile.json").read_text())
+        stored = StoreSetting.objects.filter(key="profile").first()
+        return Response({**defaults, **(stored.value if stored else {})})
+
+    def put(self, request):
+        serializer = StoreProfileSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        StoreSetting.objects.update_or_create(key="profile", defaults={"value": serializer.validated_data})
+        return Response(serializer.validated_data)
+
+
 class ImageUploadView(APIView):
     permission_classes = [IsAdminUser]
 
@@ -94,9 +126,21 @@ class ImageUploadView(APIView):
         serializer = ImageUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         image = serializer.validated_data["image"]
-        extension = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}[image.image.format]
+        image_format = image.image_format
+        extension = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}[image_format]
         purpose = serializer.validated_data["purpose"]
-        path = default_storage.save(f"{purpose}/{uuid4().hex}.{extension}", image)
+        try:
+            with Image.open(image, formats=["JPEG", "PNG", "WEBP"]) as source:
+                clean = ImageOps.exif_transpose(source)
+                clean.thumbnail((2400, 2400))
+                if image_format == "JPEG":
+                    clean = clean.convert("RGB")
+                clean.info.clear()
+                output = BytesIO()
+                clean.save(output, format=image_format, quality=90)
+        except (OSError, ValueError):
+            raise ValidationError({"image": "Impossible de lire cette photo. Choisissez un autre fichier."})
+        path = default_storage.save(f"{purpose}/{uuid4().hex}.{extension}", ContentFile(output.getvalue()))
         return Response({"image": default_storage.url(path)}, status=201)
 
 
@@ -135,25 +179,47 @@ class CheckoutView(APIView):
         serializer = CheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        attempt = None
+        if request.headers.get("Idempotency-Key"):
+            try:
+                key = UUID(request.headers["Idempotency-Key"])
+            except (ValueError, TypeError):
+                raise ValidationError({"detail": "Clé de commande invalide."})
+            CheckoutAttempt.objects.get_or_create(key=key, defaults={"payload": data})
+            attempt = CheckoutAttempt.objects.select_for_update().get(key=key)
+            if attempt.payload != data:
+                return Response({"detail": "Cette tentative correspond à une autre commande. Actualisez votre panier."}, status=409)
+            if attempt.order_id:
+                return Response(OrderSerializer(attempt.order).data, status=200)
         lines = data.pop("items")
         quantities = Counter()
+        color_quantities = Counter()
         for line in lines:
             quantities[line["product_id"]] += line["quantity"]
+            color_quantities[(line["product_id"], line["color_hex"])] += line["quantity"]
         products = {p.id: p for p in Product.objects.select_for_update().filter(id__in=quantities).order_by("id")}
         for pid, quantity in quantities.items():
             product = products.get(pid)
             if not product or product.available_stock < quantity:
                 raise ValidationError({"detail": "Un article est indisponible ou son stock est insuffisant. Actualisez votre panier."})
+            if product.stock_by_color:
+                reservations = reserved_by_color(product)
+                for color in product.colors:
+                    hex_code = color["hex"].lower()
+                    if color_quantities[(pid, hex_code)] > color.get("stock", 0) - reservations[hex_code]:
+                        raise ValidationError({"detail": "Stock insuffisant pour la couleur sélectionnée. Actualisez votre panier."})
         subtotal = Decimal("0")
         order_items = []
         for line in lines:
             product = products[line["product_id"]]
-            color = next((c for c in product.colors if c["hex"] == line["color_hex"]), None)
+            color = next((c for c in product.colors if c["hex"].lower() == line["color_hex"]), None)
             if line["size"] not in product.sizes or not color:
                 raise ValidationError({"detail": "La taille ou la couleur sélectionnée n'est plus disponible."})
             subtotal += product.price * line["quantity"]
-            order_items.append(OrderItem(product=product, name_fr=product.name_fr, name_ar=product.name_ar, image=product.image, size=line["size"], color=color, quantity=line["quantity"], price=product.price))
+            order_items.append(OrderItem(product=product, name_fr=product.name_fr, name_ar=product.name_ar, image=product.image, size=line["size"], color={key: color[key] for key in ("hex", "name_fr", "name_ar")}, quantity=line["quantity"], price=product.price))
         shipping = Decimal("0")
+        if subtotal > Decimal("99990000.00"):
+            raise ValidationError({"detail": "Le montant de la commande dépasse la limite autorisée."})
         order = Order.objects.create(**data, subtotal=subtotal, shipping=shipping, total=subtotal + shipping)
         for item in order_items:
             item.order = order
@@ -162,6 +228,9 @@ class CheckoutView(APIView):
             updated = Product.objects.filter(id=pid, stock__gte=F("reserved") + quantity).update(reserved=F("reserved") + quantity)
             if not updated:
                 raise ValidationError({"detail": "Stock insuffisant. Veuillez réessayer."})
+        if attempt:
+            attempt.order = order
+            attempt.save(update_fields=["order"])
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 

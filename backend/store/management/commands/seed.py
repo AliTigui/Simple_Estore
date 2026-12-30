@@ -15,7 +15,9 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         catalog = Path(settings.BASE_DIR).parent / "shared" / "catalog.json"
         # Never restore deleted products or overwrite inventory on subsequent starts.
-        _, created = StoreSetting.objects.get_or_create(key="catalog_seeded", defaults={"value": True})
+        created = False
+        if settings.SEED_DEMO_CATALOG:
+            _, created = StoreSetting.objects.get_or_create(key="catalog_seeded", defaults={"value": True})
         if created and not Product.objects.exists():
             for item in json.loads(catalog.read_text()):
                 Product.objects.get_or_create(pk=item["id"], defaults={("category_id" if k == "category" else k): v for k, v in item.items() if k != "id"})
@@ -26,5 +28,10 @@ class Command(BaseCommand):
         username = os.environ.get("ADMIN_USERNAME")
         password = os.environ.get("ADMIN_PASSWORD")
         if username and password and not get_user_model().objects.filter(username=username).exists():
-            get_user_model().objects.create_superuser(username=username, password=password, email=os.environ.get("ADMIN_EMAIL", "admin@epure.local"))
+            from django.contrib.auth.password_validation import validate_password
+            from django.core.management.base import CommandError
+            if not settings.DEBUG and password == "EpureLocal2026!":
+                raise CommandError("Choose a unique administrator password for production.")
+            validate_password(password)
+            get_user_model().objects.create_superuser(username=username, password=password, email=os.environ.get("ADMIN_EMAIL", ""))
             self.stdout.write(self.style.SUCCESS("Administrator created."))

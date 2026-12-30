@@ -94,6 +94,13 @@ test('rendered storefront has no builder marks, fake rating or decorative carous
       await expect(page.locator('body')).not.toContainText(/épure|إيبور/i)
       await expect(page.locator('body')).not.toContainText(/4\.9\/5|01 \/ 03|built with AI|made with AI|lovable|bolt\.new|v0\.dev|lorem ipsum/i)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await Promise.all(Array.from(document.images).map(image => {
+          image.loading = 'eager'
+          return image.decode().catch(() => {})
+        }))
+      })
       await page.screenshot({ path: testInfo.outputPath(`home-${width}-${lang}.png`), fullPage: true })
     }
   }
