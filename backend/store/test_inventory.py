@@ -115,3 +115,33 @@ class ConcurrentInventoryTests(TransactionTestCase):
             self.assertEqual(codes, [200, 200])
             self.product.refresh_from_db()
             self.assertEqual((self.product.stock, self.product.reserved), (stock, 0))
+
+    def test_concurrent_different_customers_cannot_oversell_one_size(self):
+        self.product.stock_by_color = True
+        self.product.stock_by_size = True
+        self.product.sizes = ["M", "XL"]
+        self.product.colors[0].update(stock=10, size_stock={"M": 2, "XL": 8})
+        self.product.stock = 10
+        self.product.save()
+        codes = self.race(lambda client: client.post(
+            "/api/orders/", {**self.payload, "phone": f"07{uuid4().int % 10**8:08d}"}, format="json",
+        ).status_code)
+        self.assertEqual(sorted(codes), [201, 400])
+        self.product.refresh_from_db()
+        self.assertEqual((self.product.stock, self.product.reserved), (10, 2))
+
+    def test_concurrent_size_delivery_and_return_updates_are_idempotent(self):
+        self.product.stock_by_color = True
+        self.product.stock_by_size = True
+        self.product.colors[0].update(stock=2, size_stock={"M": 2})
+        self.product.save()
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        order = client.post("/api/orders/", self.payload, format="json").data
+        for status, stock in [("delivered", 0), ("returned", 2)]:
+            codes = self.race(lambda client: client.patch(
+                f'/api/admin/orders/{order["id"]}/', {"status": status}, format="json",
+            ).status_code)
+            self.assertEqual(codes, [200, 200])
+            self.product.refresh_from_db()
+            self.assertEqual((self.product.stock, self.product.reserved, self.product.colors[0]["size_stock"]["M"]), (stock, 0, stock))

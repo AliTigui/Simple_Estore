@@ -1,12 +1,13 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from .views import ProductViewSet, SessionView, LoginView, LogoutView, CheckoutView, TrackingView, AdminOrderViewSet, CategoryViewSet, DeliveryView, ImageUploadView, LandingView
-from .views import StoreProfileView
+from .views import StoreProfileView, AdminCustomerViewSet
 
 router = DefaultRouter()
 router.register("products", ProductViewSet)
 router.register("categories", CategoryViewSet)
 router.register("admin/orders", AdminOrderViewSet, basename="admin-orders")
+router.register("admin/customers", AdminCustomerViewSet, basename="admin-customers")
 urlpatterns = [
     path("settings/profile/", StoreProfileView.as_view()),
     path("settings/landing/", LandingView.as_view()),

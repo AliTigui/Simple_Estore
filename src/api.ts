@@ -20,6 +20,8 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       "La taille ou la couleur sélectionnée n'est plus disponible.": 'المقاس أو اللون المحدد لم يعد متوفراً.',
       "Cette transition de statut n'est pas autorisée.": 'لا يمكن تغيير حالة الطلب بهذه الطريقة.',
       'Stock insuffisant. Veuillez réessayer.': 'المخزون غير كافٍ. يرجى المحاولة مجدداً.',
+      'Stock insuffisant pour la taille et la couleur sélectionnées. Actualisez votre panier.': 'المخزون غير كافٍ للمقاس واللون المحددين. حدّث سلتك.',
+      'La boutique ne peut pas accepter de nouvelle commande avec ce numéro. Contactez-la pour assistance.': 'لا يستطيع المتجر قبول طلب جديد بهذا الرقم. تواصل مع المتجر للمساعدة.',
     }
     throw new Error(arabic ? (translated[message] || (response.status === 403 ? 'يرجى تسجيل الدخول للمتابعة.' : response.status === 429 ? 'طلبات كثيرة. يرجى الانتظار قليلاً ثم المحاولة مجدداً.' : 'تعذر إتمام العملية. تحقق من المعلومات المدخلة وحاول مجدداً.')) : response.status === 429 ? 'Trop de demandes. Veuillez patienter avant de réessayer.' : message || `Erreur ${response.status}`)
   }

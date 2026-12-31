@@ -3,12 +3,14 @@ import { api, json } from '../api'
 import { statuses, useStore } from '../store'
 import type { Order, OrderStatus } from '../types'
 import { Modal } from './Modal'
+import { incidentReasons } from '../customerStatus'
 
-export function AdminOrder({ order, onSaved, onClose }: { order: Order; onSaved: () => void; onClose: () => void }) {
+export function AdminOrder({ order, onSaved, onClose, onCustomerHistory }: { order: Order; onSaved: () => void; onClose: () => void; onCustomerHistory?: () => void }) {
   const { t, money, lang, setToast, shippingFee } = useStore()
   const [form, setForm] = useState({
     first_name: order.first_name, last_name: order.last_name || '', phone: order.phone || '',
     address: order.address || '', status: order.status, tracking_number: order.tracking_number, shipping: order.shipping_confirmed ? order.shipping : '',
+    incident_reason: order.incident_reason || '', staff_note: order.staff_note || '',
   })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -30,6 +32,7 @@ export function AdminOrder({ order, onSaved, onClose }: { order: Order; onSaved:
   }
   return <Modal title={order.reference} onClose={onClose}>
     <div className="admin-order-detail">
+      {onCustomerHistory && <button className="button outline customer-history-link" onClick={onCustomerHistory}>{t('Historique de ce client', 'سجل هذا العميل')}</button>}
       <div className="order-items-compact">{order.items.map(item => <div key={item.id}><img src={item.image} alt=""/><span>{item[`name_${lang}`]}<small>{item.size} · {item.color[`name_${lang}`]} · ×{item.quantity}</small></span><strong>{money(Number(item.price) * item.quantity)}</strong></div>)}</div>
       <form onSubmit={submit}>
         <div className="form-row"><label>{t('Prénom', 'الاسم الأول')}<input required maxLength={80} value={form.first_name} onChange={e => change('first_name', e.target.value)}/></label><label>{t('Nom', 'اسم العائلة')}<input required maxLength={80} value={form.last_name} onChange={e => change('last_name', e.target.value)}/></label></div>
@@ -40,6 +43,10 @@ export function AdminOrder({ order, onSaved, onClose }: { order: Order; onSaved:
           <label>{t('Frais de livraison (DA)', 'رسوم التوصيل (د.ج)')}<input type="number" required={order.shipping_confirmed} min="0" max="9999.99" step=".01" placeholder={t('À définir', 'لم تحدد بعد')} value={form.shipping} onChange={e => change('shipping', e.target.value)}/><small>{t('Enregistrez un montant pour afficher le total au client dans le suivi. 0 = gratuit.', 'احفظ مبلغاً ليظهر الإجمالي للعميل في تتبع الطلب. 0 = مجاني.')}</small>{!order.shipping_confirmed && <button type="button" className="text-link" onClick={() => change('shipping', String(shippingFee))}>{t('Utiliser le tarif de référence', 'استخدام الرسوم المرجعية')} · {money(shippingFee)}</button>}</label>
         </div>
         <label>{t('Numéro de suivi transporteur', 'رقم تتبع الشحنة')}<input maxLength={100} value={form.tracking_number} onChange={e => change('tracking_number', e.target.value)}/></label>
+        <fieldset className="order-private-fields"><legend>{t('Suivi interne — administration uniquement', 'متابعة داخلية — للإدارة فقط')}</legend>
+          <label>{t('Motif de l’incident', 'سبب الحادثة')}<select value={form.incident_reason} onChange={e => change('incident_reason', e.target.value)}>{Object.entries(incidentReasons).map(([value, labels]) => <option value={value} key={value}>{t(...labels)}</option>)}</select></label>
+          <label>{t('Note privée sur la commande', 'ملاحظة خاصة عن الطلب')}<textarea rows={3} maxLength={2000} value={form.staff_note} onChange={e => change('staff_note', e.target.value)}/></label>
+        </fieldset>
         <div className="inventory-explainer">
           {form.status === 'delivered' ? t('Livrée = reçue par le client. Le stock physique est déduit une seule fois.', 'تم التسليم = استلم العميل الطلب. يخصم المخزون مرة واحدة.') : form.status === 'returned' ? t('Marquez « Retournée » à la réception du retour. Les articles livrés sont remis en stock une seule fois.', 'اختر «مرتجع» عند استلام القطع المرتجعة. تعاد القطع المسلمة إلى المخزون مرة واحدة.') : t('Les commandes en cours réservent les articles. L’annulation libère la réservation sans modifier le stock physique.', 'تحجز الطلبات الجارية القطع. الإلغاء يحرر الحجز دون تغيير المخزون الفعلي.')}
         </div>

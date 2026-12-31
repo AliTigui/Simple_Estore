@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api } from './api'
 import type { CartItem, Category, Color, Lang, Product } from './types'
 import { formatMoney } from '../shared/market'
-import { remainingColorStock } from '../shared/inventory'
+import { remainingSizeStock } from '../shared/inventory'
 import { defaultLanding, type LandingContent } from '../shared/landing'
 import { defaultProfile, type StoreProfile } from '../shared/profile'
 
@@ -79,7 +79,7 @@ const useStoreState = () => {
       setToast(t('20 pièces maximum par taille et couleur.', 'الحد الأقصى ٢٠ قطعة لكل مقاس ولون.'))
       return false
     }
-    if (!product.sizes.includes(size) || quantity > remainingColorStock(product, color.hex, cart)) {
+    if (!product.sizes.includes(size) || quantity > remainingSizeStock(product, color.hex, size, cart)) {
       setToast(t('Le stock disponible a été atteint.', 'تم بلوغ الكمية المتوفرة.'))
       return false
     }

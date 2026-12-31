@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { ArrowLeft, ArrowUpRight, Box, Check, ClipboardList, Edit3, Image, LayoutDashboard, LogOut, Package, Plus, Search, Settings2, Trash2, TrendingUp, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Box, Check, ClipboardList, Edit3, Image, LayoutDashboard, LogOut, Package, Plus, Search, Settings2, Trash2, TrendingUp, Upload, Users, X } from 'lucide-react'
 import { api, json } from '../api'
 import { statuses, useStore } from '../store'
 import type { Color, Order, OrderStatus, Product } from '../types'
@@ -7,12 +7,22 @@ import { Modal } from './Modal'
 import { AdminOrder } from './AdminOrder'
 import { StoreSettings } from './StoreSettings'
 import { LandingEditor } from './LandingEditor'
+import { AdminCustomers } from './AdminCustomers'
 import { availableStock } from '../../shared/inventory'
 
 const emptyProduct: Omit<Product, 'id'> = {
   name_fr: '', name_ar: '', description_fr: '', description_ar: '', category: 'tshirts', gender: 'unisex', price: 190,
-  old_price: null, image: '', colors: [{ name_fr: 'Écru', name_ar: 'عاجي', hex: '#e6dfcf', stock: 0 }], sizes: ['TU'], size_type: 'standard', stock_by_color: true,
+  old_price: null, image: '', colors: [{ name_fr: 'Écru', name_ar: 'عاجي', hex: '#e6dfcf', stock: 0 }], sizes: ['TU'], size_type: 'standard', stock_by_color: true, stock_by_size: false,
   stock: 0, badge: '', material_fr: '', material_ar: '',
+}
+
+function allocateSizes(colors: Color[], sizes: string[]): Color[] {
+  return colors.map(color => {
+    const size_stock = Object.fromEntries(sizes.map(size => [
+      size, color.size_stock?.[size] ?? Math.max(color.size_reserved?.[size] || 0, !color.size_stock && sizes.length === 1 ? color.stock || 0 : 0),
+    ]))
+    return { ...color, size_stock, stock: Object.values(size_stock).reduce((sum, quantity) => sum + quantity, 0) }
+  })
 }
 
 function ProductEditor({ product, onSaved, onClose }: { product: Product | 'new'; onSaved: () => void; onClose: () => void }) {
@@ -34,6 +44,14 @@ function ProductEditor({ product, onSaved, onClose }: { product: Product | 'new'
     finally { setUploading(false) }
   }
   const change = (key: keyof Omit<Product, 'id'>, value: unknown) => setForm(current => ({ ...current, [key]: value }))
+  const changeSizes = (sizes: string[], size_type = form.size_type) => setForm(current => ({
+    ...current, sizes, size_type, colors: current.stock_by_size ? allocateSizes(current.colors, sizes) : current.colors,
+  }))
+  const changeSizeStock = (index: number, size: string, stock: number) => setForm(current => ({
+    ...current, colors: allocateSizes(current.colors.map((color, i) => i === index ? {
+      ...color, size_stock: { ...color.size_stock, [size]: stock },
+    } : color), current.sizes),
+  }))
   const updateColor = (index: number, key: keyof Color, value: string | number) => change('colors', form.colors.map((color, i) => i === index ? { ...color, [key]: value } : color))
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError('')
@@ -55,20 +73,28 @@ function ProductEditor({ product, onSaved, onClose }: { product: Product | 'new'
       </div>
       <div className="form-row"><label>{t('Matière en français', 'الخامة بالفرنسية')}<input maxLength={160} value={form.material_fr} onChange={e => change('material_fr', e.target.value)}/></label><label>{t('Matière en arabe', 'الخامة بالعربية')}<input maxLength={160} dir="rtl" value={form.material_ar} onChange={e => change('material_ar', e.target.value)}/></label></div>
       <fieldset className="editor-sizes"><legend>{t('Tailles et dimensions', 'المقاسات والأبعاد')}</legend>
-        <label>{t('Type de taille', 'نوع المقاس')}<select value={form.size_type || 'standard'} onChange={e => setForm(current => ({ ...current, size_type: e.target.value as Product['size_type'], sizes: e.target.value === 'standard' ? ['TU'] : dimensions.split('\n').map(s => s.trim()).filter(Boolean) }))}><option value="standard">{t('Tailles standard (TU, XS, S, M…)', 'مقاسات قياسية (TU, XS, S, M…)')}</option><option value="dimensions">{t('Dimensions / texte libre', 'الأبعاد / نص حر')}</option></select></label>
-        {form.size_type === 'dimensions' ? <label>{t('Dimensions disponibles', 'الأبعاد المتوفرة')}<textarea dir="auto" required rows={3} value={dimensions} placeholder={'24 × 46 cm\n30 × 50 cm'} onChange={e => { setDimensions(e.target.value); change('sizes', e.target.value.split('\n').map(s => s.trim()).filter(Boolean)) }}/><small>{t('Une option par ligne, jusqu’à 20 options de 80 caractères. Ajoutez l’unité si nécessaire.', 'خيار واحد في كل سطر، حتى ٢٠ خياراً من ٨٠ حرفاً. أضف وحدة القياس عند الحاجة.')}</small></label> : <div className="size-options">{['TU','XS','S','M','L','XL','XXL'].map(size => <button type="button" aria-pressed={form.sizes.includes(size)} className={form.sizes.includes(size) ? 'selected' : ''} key={size} onClick={() => change('sizes', form.sizes.includes(size) ? form.sizes.filter(s => s !== size) : [...form.sizes, size])}>{size}</button>)}</div>}
+        <label>{t('Type de taille', 'نوع المقاس')}<select value={form.size_type || 'standard'} onChange={e => changeSizes(e.target.value === 'standard' ? ['TU'] : dimensions.split('\n').map(s => s.trim()).filter(Boolean), e.target.value as Product['size_type'])}><option value="standard">{t('Tailles standard (TU, XS, S, M…)', 'مقاسات قياسية (TU, XS, S, M…)')}</option><option value="dimensions">{t('Dimensions / texte libre', 'الأبعاد / نص حر')}</option></select></label>
+        {form.size_type === 'dimensions' ? <label>{t('Dimensions disponibles', 'الأبعاد المتوفرة')}<textarea dir="auto" required rows={3} value={dimensions} placeholder={'24 × 46 cm\n30 × 50 cm'} onChange={e => { setDimensions(e.target.value); changeSizes([...new Set(e.target.value.split('\n').map(s => s.trim()).filter(Boolean))]) }}/><small>{t('Une option par ligne, jusqu’à 20 options de 80 caractères. Ajoutez l’unité si nécessaire.', 'خيار واحد في كل سطر، حتى ٢٠ خياراً من ٨٠ حرفاً. أضف وحدة القياس عند الحاجة.')}</small></label> : <div className="size-options">{['TU','XS','S','M','L','XL','XXL'].map(size => <button type="button" aria-pressed={form.sizes.includes(size)} className={form.sizes.includes(size) ? 'selected' : ''} key={size} onClick={() => changeSizes(form.sizes.includes(size) ? form.sizes.filter(s => s !== size) : [...form.sizes, size])}>{size}</button>)}</div>}
+        <label className="color-stock-toggle"><input type="checkbox" checked={Boolean(form.stock_by_size)} onChange={e => setForm(current => ({
+          ...current, stock_by_size: e.target.checked, stock_by_color: e.target.checked || current.stock_by_color,
+          colors: e.target.checked ? allocateSizes(current.colors, current.sizes) : current.colors.map(({ size_stock: _sizes, ...color }) => color),
+        }))}/>{t('Gérer le stock par taille', 'إدارة المخزون حسب المقاس')}</label>
+        {form.stock_by_size && <p className="muted">{t('Renseignez chaque taille dans les couleurs ci-dessous. 0 rend cette taille indisponible pour cette couleur. Les totaux sont calculés automatiquement.', 'أدخل كمية كل مقاس ضمن الألوان أدناه. الكمية 0 تعني أن المقاس غير متوفر لهذا اللون. تُحسب المجاميع تلقائياً.')}{product !== 'new' && !product.stock_by_size && ` ${t('Stock actuel à répartir :', 'المخزون الحالي للتوزيع:')} ${product.stock}.`}</p>}
       </fieldset>
       <fieldset className="editor-colors"><legend>{t('Couleurs et stock', 'الألوان والمخزون')}</legend>
-        <label className="color-stock-toggle"><input type="checkbox" checked={Boolean(form.stock_by_color)} onChange={e => setForm(current => ({ ...current, stock_by_color: e.target.checked, stock: current.stock_by_color ? current.colors.reduce((sum, c) => sum + (c.stock || 0), 0) : current.stock, colors: current.colors.map(c => ({ ...c, stock: Math.max(c.stock || 0, c.reserved || 0) })) }))}/>{t('Gérer le stock par couleur', 'إدارة المخزون حسب اللون')}</label>
+        <label className="color-stock-toggle"><input type="checkbox" checked={Boolean(form.stock_by_color)} disabled={form.stock_by_size} onChange={e => setForm(current => ({ ...current, stock_by_color: e.target.checked, stock: current.stock_by_color ? current.colors.reduce((sum, c) => sum + (c.stock || 0), 0) : current.stock, colors: current.colors.map(c => ({ ...c, stock: Math.max(c.stock || 0, c.reserved || 0) })) }))}/>{t('Gérer le stock par couleur', 'إدارة المخزون حسب اللون')}</label>
         {form.stock_by_color && <p className="muted">{t('Saisissez les quantités physiques. Les réservations sont déduites du stock disponible pour chaque couleur.', 'أدخل الكميات الفعلية. تخصم الحجوزات من المخزون المتاح لكل لون.')}{product !== 'new' && !product.stock_by_color && ` ${t('Ancien stock total à répartir :', 'إجمالي المخزون السابق للتوزيع:')} ${product.stock}.`}</p>}
         {form.colors.map((color, index) => <div className={`editor-color-row ${form.stock_by_color ? 'with-color-stock' : ''}`} key={index}>
           <input type="color" aria-label={t('Couleur', 'اللون')} value={color.hex} onChange={e => updateColor(index, 'hex', e.target.value)}/>
           <input placeholder={t('Nom français', 'الاسم الفرنسي')} aria-label={t('Nom français de la couleur', 'اسم اللون بالفرنسية')} required maxLength={100} value={color.name_fr} onChange={e => updateColor(index, 'name_fr', e.target.value)}/>
           <input placeholder={t('Nom arabe', 'الاسم العربي')} aria-label={t('Nom arabe de la couleur', 'اسم اللون بالعربية')} required maxLength={100} value={color.name_ar} onChange={e => updateColor(index, 'name_ar', e.target.value)}/>
-          {form.stock_by_color && <label className="color-stock-field">{t('Stock physique', 'المخزون الفعلي')}<input aria-label={`${t('Stock physique', 'المخزون الفعلي')} — ${color.name_fr || index + 1}`} type="number" min={color.reserved || 0} max={999999} step={1} required value={color.stock ?? 0} onChange={e => updateColor(index, 'stock', Number(e.target.value))}/><small>{color.reserved || 0} {t('réservées', 'محجوز')} · {Math.max(0, (color.stock || 0) - (color.reserved || 0))} {t('disponibles', 'متاح')}</small></label>}
+          {form.stock_by_color && <label className="color-stock-field">{form.stock_by_size ? t('Total couleur (calculé)', 'إجمالي اللون (محسوب)') : t('Stock physique', 'المخزون الفعلي')}<input aria-label={`${t('Stock physique', 'المخزون الفعلي')} — ${color.name_fr || index + 1}`} type="number" min={color.reserved || 0} max={999999} step={1} required readOnly={form.stock_by_size} value={color.stock ?? 0} onChange={e => updateColor(index, 'stock', Number(e.target.value))}/><small>{color.reserved || 0} {t('réservées', 'محجوز')} · {Math.max(0, (color.stock || 0) - (color.reserved || 0))} {t('disponibles', 'متاح')}</small></label>}
           <button type="button" className="icon-button" disabled={form.colors.length === 1 || Boolean(color.reserved)} onClick={() => change('colors', form.colors.filter((_, i) => i !== index))} aria-label={t('Retirer la couleur', 'حذف اللون')}><X size={16}/></button>
+          {form.stock_by_size && <div className="size-stock-grid">{form.sizes.map(size => <label key={size}><bdi>{size}</bdi><input type="number" min={color.size_reserved?.[size] || 0} max={999999} step={1} required
+            aria-label={`${t('Stock', 'المخزون')} ${size} — ${color.name_fr || index + 1}`} value={color.size_stock?.[size] ?? 0}
+            onChange={e => changeSizeStock(index, size, Number(e.target.value))}/><small>{color.size_reserved?.[size] || 0} {t('réservées', 'محجوز')} · {Math.max(0, (color.size_stock?.[size] || 0) - (color.size_reserved?.[size] || 0))} {t('disponibles', 'متاح')}</small></label>)}</div>}
         </div>)}
-        <button type="button" className="text-link" disabled={form.colors.length >= 12} onClick={() => change('colors', [...form.colors, { name_fr: '', name_ar: '', hex: '#b6aa92', stock: 0 }])}><Plus size={14}/>{t('Ajouter une couleur', 'إضافة لون')}</button>
+        <button type="button" className="text-link" disabled={form.colors.length >= 12} onClick={() => { const colors = [...form.colors, { name_fr: '', name_ar: '', hex: '#b6aa92', stock: 0 }]; change('colors', form.stock_by_size ? allocateSizes(colors, form.sizes) : colors) }}><Plus size={14}/>{t('Ajouter une couleur', 'إضافة لون')}</button>
       </fieldset>
       {error && <p className="form-error error-box" role="alert">{error}</p>}
       <div className="editor-actions"><button type="button" className="button secondary" onClick={onClose}>{t('Annuler', 'إلغاء')}</button><button className="button primary" disabled={busy || uploading || !form.sizes.length || !form.category}>{busy ? t('Enregistrement…', 'جارٍ الحفظ…') : t('Enregistrer le produit', 'حفظ المنتج')}<Check size={16}/></button></div>
@@ -78,7 +104,8 @@ function ProductEditor({ product, onSaved, onClose }: { product: Product | 'new'
 
 export function Admin({ onBack }: { onBack: () => void }) {
   const { authenticated, setAuthenticated, products, categories, refreshProducts, t, lang, money, setToast } = useStore()
-  const [tab, setTab] = useState<'products' | 'orders' | 'settings' | 'landing'>('products')
+  const [tab, setTab] = useState<'products' | 'orders' | 'customers' | 'settings' | 'landing'>('products')
+  const [customerSearch, setCustomerSearch] = useState('')
   const [orders, setOrders] = useState<Order[]>([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
@@ -119,8 +146,8 @@ export function Admin({ onBack }: { onBack: () => void }) {
   return <main className="admin-page container">
     <div className="admin-page-heading"><div><p className="eyebrow">MT_LUXE</p><h1>{t('Votre boutique, en un regard.', 'متجرك في لمحة.')}</h1><p className="muted">{t('Catalogue, stock et commandes.', 'الكتالوج والمخزون والطلبات.')}</p></div><button className="button secondary" onClick={async () => { try { await api('/auth/logout/', { method: 'POST' }); setAuthenticated(false) } catch (err) { setError(err instanceof Error ? err.message : 'Erreur') } }}><LogOut size={16}/>{t('Déconnexion', 'تسجيل الخروج')}</button></div>
     <div className="dashboard-stats"><div><TrendingUp size={20}/><span>{t('Ventes livrées', 'المبيعات المسلمة')}</span><strong>{money(revenue)}</strong></div><div><ClipboardList size={20}/><span>{t('Commandes à traiter', 'طلبات قيد المعالجة')}</span><strong>{orders.filter(o => o.status === 'pending' || o.status === 'preparing').length}</strong></div><div><Box size={20}/><span>{t('Pièces au catalogue', 'منتجات الكتالوج')}</span><strong>{products.length}</strong></div><div><Package size={20}/><span>{t('Stock total', 'إجمالي المخزون')}</span><strong>{products.reduce((sum, p) => sum + p.stock, 0)}</strong></div></div>
-    <div className="admin-tabs"><button className={tab === 'products' ? 'active' : ''} onClick={() => { setTab('products'); setSearch('') }}><Box size={17}/>{t('Produits & stock', 'المنتجات والمخزون')}</button><button className={tab === 'orders' ? 'active' : ''} onClick={() => { setTab('orders'); setSearch(''); void loadOrders() }}><ClipboardList size={17}/>{t('Commandes', 'الطلبات')}<span>{orders.length}</span></button><button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}><Settings2 size={17}/>{t('Catégories & livraison', 'الفئات والتوصيل')}</button><button className={tab === 'landing' ? 'active' : ''} onClick={() => setTab('landing')}><Image size={17}/>{t('Page d’accueil', 'الصفحة الرئيسية')}</button></div>
-    {tab === 'landing' ? <LandingEditor/> : tab === 'settings' ? <StoreSettings/> : <>
+    <div className="admin-tabs"><button className={tab === 'products' ? 'active' : ''} onClick={() => { setTab('products'); setSearch('') }}><Box size={17}/>{t('Produits & stock', 'المنتجات والمخزون')}</button><button className={tab === 'orders' ? 'active' : ''} onClick={() => { setTab('orders'); setSearch(''); void loadOrders() }}><ClipboardList size={17}/>{t('Commandes', 'الطلبات')}<span>{orders.length}</span></button><button className={tab === 'customers' ? 'active' : ''} onClick={() => { setCustomerSearch(''); setTab('customers') }}><Users size={17}/>{t('Clients', 'العملاء')}</button><button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}><Settings2 size={17}/>{t('Catégories & livraison', 'الفئات والتوصيل')}</button><button className={tab === 'landing' ? 'active' : ''} onClick={() => setTab('landing')}><Image size={17}/>{t('Page d’accueil', 'الصفحة الرئيسية')}</button></div>
+    {tab === 'customers' ? <AdminCustomers key={customerSearch} initialSearch={customerSearch}/> : tab === 'landing' ? <LandingEditor/> : tab === 'settings' ? <StoreSettings/> : <>
     <div className="admin-toolbar"><div className="admin-search"><Search size={17}/><input aria-label={t('Rechercher', 'بحث')} placeholder={tab === 'products' ? t('Rechercher une pièce…', 'البحث عن منتج…') : t('Référence, client ou téléphone…', 'رقم الطلب أو العميل أو الهاتف…')} value={search} onChange={e => setSearch(e.target.value)}/></div>{tab === 'products' && <button className="button primary" disabled={categories.length < 2} onClick={() => setEditing('new')}><Plus size={16}/>{t('Ajouter un produit', 'إضافة منتج')}</button>}</div>
     {tab === 'orders' ? <div className="order-filters">
       <label>{t('Filtrer par statut', 'تصفية حسب الحالة')}<select value={statusFilter} onChange={e => setStatusFilter(e.target.value as OrderStatus | '')}><option value="">{t('Tous les statuts', 'كل الحالات')}</option>{Object.entries(statuses).map(([key, label]) => <option value={key} key={key}>{t(...label as [string, string])}</option>)}</select></label>
@@ -134,7 +161,7 @@ export function Admin({ onBack }: { onBack: () => void }) {
     {(tab === 'products' ? !filteredProducts.length : !filteredOrders.length) && <div className="empty-state compact"><Package size={35}/><h3>{t('Rien pour le moment.', 'لا توجد نتائج حالياً.')}</h3><p>{t('Vos résultats apparaîtront ici.', 'ستظهر النتائج هنا.')}</p></div>}</div>
     </>}
     {editing && <ProductEditor product={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void refreshProducts() }}/>}
-    {selectedOrder && <AdminOrder order={selectedOrder} onClose={() => setSelectedOrder(null)} onSaved={() => { setSelectedOrder(null); void loadOrders(); void refreshProducts() }}/>}
+    {selectedOrder && <AdminOrder order={selectedOrder} onCustomerHistory={() => { setCustomerSearch(selectedOrder.phone || ''); setSelectedOrder(null); setTab('customers') }} onClose={() => setSelectedOrder(null)} onSaved={() => { setSelectedOrder(null); void loadOrders(); void refreshProducts() }}/>}
     {deleting && <Modal title={t('Supprimer cette pièce ?', 'حذف هذه القطعة؟')} onClose={() => setDeleting(null)}><div className="delete-confirm"><p>{t(`« ${deleting.name_fr} » sera retiré du catalogue. Les commandes existantes seront conservées.`, `سيتم حذف « ${deleting.name_ar} » من الكتالوج مع الاحتفاظ بالطلبات الحالية.`)}</p><div className="editor-actions"><button className="button secondary" onClick={() => setDeleting(null)}>{t('Annuler', 'إلغاء')}</button><button className="button danger" disabled={busy} onClick={remove}>{busy ? '…' : t('Supprimer', 'حذف')}</button></div>{error && <p className="form-error" role="alert">{error}</p>}</div></Modal>}
   </main>
 }

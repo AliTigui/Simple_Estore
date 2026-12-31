@@ -1,14 +1,15 @@
 import re
-import unicodedata
+from copy import deepcopy
 from django.conf import settings
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.storage import default_storage
 from rest_framework import serializers
-from .models import Category, Order, OrderItem, Product
+from .models import Category, Order, OrderItem, Product, Customer, CustomerActivity
 from urllib.parse import urlsplit
 from PIL import Image, UnidentifiedImageError
-from .inventory import ACTIVE, reserved_by_color
+from .inventory import ACTIVE, reserved_by_color, reserved_by_size
+from .phones import normalize_phone
 
 
 def validate_image_reference(value):
@@ -137,19 +138,6 @@ class ImageUploadSerializer(serializers.Serializer):
         return value
 
 
-def normalize_phone(value):
-    value = "".join(str(unicodedata.digit(c)) if c.isdecimal() else c for c in value)
-    digits = re.sub(r"[\s().-]", "", value)
-    if not re.fullmatch(r"\+?\d{9,15}", digits):
-        raise serializers.ValidationError("Saisissez un numéro de téléphone valide (9 à 15 chiffres).")
-    # Algerian local and international numbers share a single tracking identity.
-    if digits.startswith("+213"):
-        digits = "0" + digits[4:]
-    elif digits.startswith("00213"):
-        digits = "0" + digits[5:]
-    return digits
-
-
 class ProductSerializer(serializers.ModelSerializer):
     available_stock = serializers.IntegerField(read_only=True)
 
@@ -193,6 +181,15 @@ class ProductSerializer(serializers.ModelSerializer):
                 if type(color["stock"]) is not int or not 0 <= color["stock"] <= 999999:
                     raise serializers.ValidationError("Le stock de chaque couleur doit être un entier entre 0 et 999999.")
                 clean["stock"] = color["stock"]
+            if "size_stock" in color:
+                size_stock = color["size_stock"]
+                if not isinstance(size_stock, dict) or len(size_stock) > 20 or any(
+                    not isinstance(size, str) or not size or len(size) > 80
+                    or type(quantity) is not int or not 0 <= quantity <= 999999
+                    for size, quantity in size_stock.items()
+                ):
+                    raise serializers.ValidationError("Le stock de chaque taille doit être un entier entre 0 et 999999.")
+                clean["size_stock"] = size_stock
             result.append(clean)
         return result
 
@@ -204,9 +201,35 @@ class ProductSerializer(serializers.ModelSerializer):
         if size_type == "standard" and any(size not in {"XS", "S", "M", "L", "XL", "XXL", "TU"} for size in sizes):
             raise serializers.ValidationError({"sizes": "Choisissez les tailles standard ou le mode Dimensions / texte."})
         by_color = attrs.get("stock_by_color", getattr(self.instance, "stock_by_color", False))
-        colors = attrs.get("colors", getattr(self.instance, "colors", []))
+        by_size = attrs.get("stock_by_size", getattr(self.instance, "stock_by_size", False))
+        colors = deepcopy(attrs.get("colors", getattr(self.instance, "colors", [])))
         if not colors:
             raise serializers.ValidationError({"colors": "Ajoutez au moins une couleur."})
+        if by_size:
+            by_color = True
+            attrs["stock_by_color"] = True
+            if self.instance:
+                protected_sizes = set(self.instance.orderitem_set.filter(
+                    order__status__in=ACTIVE | {"delivered"},
+                ).values_list("size", flat=True))
+                if not protected_sizes.issubset(set(sizes)):
+                    raise serializers.ValidationError({"sizes": "Conservez les tailles liées aux commandes actives ou livrées pour gérer les réservations et les retours."})
+            reservations = reserved_by_size(self.instance) if self.instance else {}
+            for color in colors:
+                if set(color.get("size_stock", {})) != set(sizes):
+                    raise serializers.ValidationError({"colors": "Renseignez le stock de chaque taille pour chaque couleur."})
+                for size, quantity in color["size_stock"].items():
+                    if quantity < reservations.get((color["hex"].lower(), size), 0):
+                        raise serializers.ValidationError({"colors": f"{color['name_fr']} / {size} : le stock doit couvrir les quantités réservées."})
+                color["stock"] = sum(color["size_stock"].values())
+                if color["stock"] > 999999:
+                    raise serializers.ValidationError({"colors": "Le stock total d’une couleur ne peut pas dépasser 999999."})
+            attrs["colors"] = colors
+        elif "colors" in attrs or "stock_by_size" in attrs:
+            # Discard obsolete allocations when returning to shared color quantities.
+            for color in colors:
+                color.pop("size_stock", None)
+            attrs["colors"] = colors
         if self.instance and ("colors" in attrs or by_color):
             protected = {
                 item.color.get("hex", "").lower()
@@ -233,11 +256,17 @@ class ProductSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         reservations = reserved_by_color(instance)
+        size_reservations = reserved_by_size(instance)
         data["colors"] = [
             {
                 **color,
                 "reserved": reservations.get(color["hex"].lower(), 0),
                 "available_stock": max(0, color.get("stock", 0) - reservations.get(color["hex"].lower(), 0)) if instance.stock_by_color else instance.available_stock,
+                "size_reserved": {size: size_reservations.get((color["hex"].lower(), size), 0) for size in instance.sizes},
+                **({"size_available_stock": {
+                    size: max(0, color["size_stock"].get(size, 0) - size_reservations.get((color["hex"].lower(), size), 0))
+                    for size in instance.sizes
+                }} if instance.stock_by_size else {}),
             }
             for color in instance.colors
         ]
@@ -280,8 +309,43 @@ class OrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = "__all__"
+        fields = [
+            "id", "reference", "first_name", "last_name", "phone", "address", "status",
+            "subtotal", "shipping", "shipping_confirmed", "total", "tracking_number",
+            "created_at", "updated_at", "items", "currency",
+        ]
         read_only_fields = ["reference", "subtotal", "shipping", "total", "first_name", "last_name", "phone", "address"]
+
+
+class AdminOrderReadSerializer(OrderSerializer):
+    class Meta(OrderSerializer.Meta):
+        fields = OrderSerializer.Meta.fields + ["incident_reason", "staff_note"]
+
+
+class CustomerSerializer(serializers.ModelSerializer):
+    total_orders = serializers.IntegerField(read_only=True)
+    delivered_orders = serializers.IntegerField(read_only=True)
+    returned_orders = serializers.IntegerField(read_only=True)
+    cancelled_orders = serializers.IntegerField(read_only=True)
+    active_orders = serializers.IntegerField(read_only=True)
+    refused_orders = serializers.IntegerField(read_only=True)
+    last_order_at = serializers.DateTimeField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = Customer
+        fields = [
+            "id", "phone", "first_name", "last_name", "review_status", "notes", "created_at", "updated_at",
+            "total_orders", "delivered_orders", "returned_orders", "cancelled_orders", "active_orders", "refused_orders", "last_order_at",
+        ]
+        read_only_fields = ["id", "phone", "first_name", "last_name", "created_at", "updated_at"]
+
+
+class CustomerActivitySerializer(serializers.ModelSerializer):
+    actor_name = serializers.CharField(source="actor.username", read_only=True, default="")
+
+    class Meta:
+        model = CustomerActivity
+        fields = ["id", "previous_status", "review_status", "notes", "actor_name", "created_at"]
 
 
 class TrackingSerializer(serializers.Serializer):
@@ -298,7 +362,7 @@ class AdminOrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = ["first_name", "last_name", "phone", "address", "status", "tracking_number", "shipping"]
+        fields = ["first_name", "last_name", "phone", "address", "status", "tracking_number", "shipping", "incident_reason", "staff_note"]
 
     def validate_phone(self, value):
         return normalize_phone(value)

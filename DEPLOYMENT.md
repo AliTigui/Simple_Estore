@@ -4,7 +4,7 @@
 
 The code includes a local demonstration catalog. It is not a real MT_LUXE inventory. The production stack starts with **no sample products** and does not overwrite an existing database.
 
-Prepare the store's actual products, stock, prices, photographs, contact details, business address, delivery zones/times, and return conditions. In `/admin`, publish the hero under **Page d’accueil**, and enter contact details and French/Arabic policies under **Catégories & livraison → Informations de la boutique**. Product photos and descriptions must correspond to what customers will receive. **TU** means taille unique, suitable for bags and accessories.
+Prepare the store's actual products, stock, prices, photographs, contact details, business address, delivery zones/times, and return conditions. In `/admin`, publish the hero through the views under **Page d’accueil**. Under **Catégories & livraison**, use **Coordonnées** for contact details and **Conditions de vente** for French/Arabic delivery and return policies. Product photos and descriptions must correspond to what customers will receive. **TU** means taille unique, suitable for bags and accessories.
 
 ## HTTPS deployment
 
@@ -35,6 +35,7 @@ This checks actual missing inputs and sample catalog photos; it does not certify
 - Cookies: secure, HTTP-only session cookies with a 12-hour lifetime. Django redirects HTTP, with HSTS enabled on HTTPS. Session/API responses use `private, no-store`.
 - Rate limiting uses a shared database cache across Gunicorn workers. Each request is attributed through the two internal proxies. This is basic abuse control, not a substitute for upstream traffic filtering at larger scale.
 - Orders reserve stock transactionally. Web and native clients send an idempotency key so a lost response can be retried without duplicating an order.
+- **Clients** in `/admin` provides private customer history, assessments, notes, and phone block/unblock controls. Blocking and checkout serialize on the same customer row; existing orders and completed retries remain manageable.
 - Media is stored in `django-media`; PostgreSQL in `postgres-data`. **Never use `down -v` on the live stack.**
 - Run `clearsessions` periodically: `docker compose --env-file .env.production -p mt-luxe -f compose.production.yaml exec -T backend python manage.py clearsessions`.
 - The service worker caches only the application shell and up to 60 static resources, not API responses, order details, or uploaded photos. Checkout and live catalog loading need the server.
@@ -56,6 +57,10 @@ Restore **only to an isolated/empty stack** while its backend is stopped:
 3. Start the backend, apply migrations, and verify product images, orders, stock, and login.
 
 A frontend rollback does not reverse database migrations. Use the matching code and a tested restore plan if a migration must be rolled back.
+
+The customer-history release applies `0008_customer_history`, linking historical orders by normalized phone while preserving their details and inventory. Back up before updating. After the update, search a known customer in **Clients** and verify their order counts. All migrated customers start with an unreviewed assessment; administrators record incidents and choose any blocks manually.
+
+Migration `0009_size_stock` adds optional quantities for each size/color combination. Existing products keep their current totals and inventory mode. In the product editor, enable **Gérer le stock par taille** and enter the actual quantities under each color; zero-stock sizes become unavailable to customers. Allocations must cover existing reservations, and sizes linked to active/delivered orders remain available for inventory processing.
 
 ## Release verification
 

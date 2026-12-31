@@ -25,7 +25,7 @@ class ProductForm(forms.ModelForm):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductForm
-    readonly_fields = ("stock", "reserved", "stock_by_color", "colors", "sizes", "size_type")
+    readonly_fields = ("stock", "reserved", "stock_by_color", "stock_by_size", "colors", "sizes", "size_type")
     list_display = ("name_fr", "category", "price", "stock")
     list_filter = ("category", "gender")
     search_fields = ("name_fr", "name_ar")

@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { randomUUID } from 'expo-crypto'
 import type { CartItem, Category, Color, Lang, Order, Product } from '../src/types'
 import { formatMoney } from '../shared/market'
-import { availableColorStock, remainingColorStock, invalidCartItem } from '../shared/inventory'
+import { availableColorStock, availableSizeStock, remainingColorStock, remainingSizeStock, invalidCartItem } from '../shared/inventory'
 import { defaultLanding, type LandingContent } from '../shared/landing'
 import { brand } from '../shared/brand'
 import { defaultProfile, type StoreProfile } from '../shared/profile'
@@ -125,14 +125,19 @@ function Store() {
     if (loaded) void AsyncStorage.setItem('epure-native', JSON.stringify({ lang, cart, favorites })).catch(() => {})
   }, [lang, cart, favorites, loaded])
   const favorite = (id: number) => setFavorites(current => current.includes(id) ? current.filter(i => i !== id) : [...current, id])
-  const open = (product: Product) => { setSelected(product); setSize(product.sizes.length === 1 ? product.sizes[0] : ''); setColor(product.colors.find(c => availableColorStock(product, c.hex) > 0) || product.colors[0]); setError('') }
+  const open = (product: Product) => {
+    const firstColor = product.colors.find(c => availableColorStock(product, c.hex) > 0) || product.colors[0]
+    setSelected(product); setColor(firstColor)
+    setSize(product.sizes.length === 1 && availableSizeStock(product, firstColor.hex, product.sizes[0]) ? product.sizes[0] : '')
+    setError('')
+  }
   const add = () => {
     if (!selected || !color) return
     if (!size) { setError(t('Choisissez votre taille.', 'اختر مقاسك.')); return }
     if (cart.some(item => item.product.id === selected.id && item.size === size && item.color.hex === color.hex && item.quantity >= 20)) {
       setError(t('20 pièces maximum par taille et couleur.', 'الحد الأقصى ٢٠ قطعة لكل مقاس ولون.')); return
     }
-    if (!remainingColorStock(selected, color.hex, cart)) {
+    if (!remainingSizeStock(selected, color.hex, size, cart)) {
       setError(t('Le stock disponible a été atteint.', 'تم بلوغ الكمية المتوفرة.')); return
     }
     setCart(current => {
@@ -158,7 +163,15 @@ function Store() {
       await AsyncStorage.removeItem('mt-luxe-checkout-attempt').catch(() => {})
       setConfirmation(data); setReference(data.reference); setTrackingPhone(customer.phone); setOrder(data)
       setCart([]); setCheckout(false); setCustomer({ first_name: '', last_name: '', phone: '', address: '' }); void refresh()
-    } catch (err) { setError(err instanceof Error ? err.message : t('Connexion impossible.', 'تعذر الاتصال.')); void refresh() }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('Connexion impossible.', 'تعذر الاتصال.')
+      const translations: Record<string, string> = {
+        'La boutique ne peut pas accepter de nouvelle commande avec ce numéro. Contactez-la pour assistance.': 'لا يستطيع المتجر قبول طلب جديد بهذا الرقم. تواصل مع المتجر للمساعدة.',
+        'Stock insuffisant pour la taille et la couleur sélectionnées. Actualisez votre panier.': 'المخزون غير كافٍ للمقاس واللون المحددين. حدّث سلتك.',
+      }
+      setError(t(message, translations[message] || message))
+      void refresh()
+    }
     finally { setBusy(false) }
   }
   const track = async () => {
@@ -209,7 +222,7 @@ function Store() {
         <Text style={s.shippingNote}>{t('Livraison en Algérie', 'توصيل في الجزائر')}</Text>
         {cart.map((item, index) => <View key={`${item.product.id}-${item.size}-${item.color.hex}`} style={[s.row, s.cartItem]}><Image source={{ uri: item.product.image }} style={s.cartImage}/><View style={{ flex: 1 }}><Text style={[s.productName, rtl && s.rtlText]}>{item.product[`name_${lang}`]}</Text><Text style={s.small}>{item.size} / {item.color[`name_${lang}`]}</Text><Text style={s.price}>{money(item.product.price)}</Text>
           {invalidCartItem(item, cart) && <Text style={s.error}>{t('Stock ou option indisponible. Ajustez votre panier.', 'المخزون أو الخيار غير متاح. عدّل السلة.')}</Text>}
-          <View style={[s.row, { marginTop: 13 }]}><Pressable accessibilityLabel={t('Diminuer', 'تقليل')} style={s.qtyButton} disabled={item.quantity <= 1} onPress={() => setCart(c => c.map((row, i) => i === index ? { ...row, quantity: row.quantity - 1 } : row))}><Text>−</Text></Pressable><Text style={s.label}>{item.quantity}</Text><Pressable accessibilityLabel={t('Augmenter', 'زيادة')} style={s.qtyButton} disabled={item.quantity >= 20 || !remainingColorStock(item.product, item.color.hex, cart)} onPress={() => setCart(c => c.map((row, i) => i === index ? { ...row, quantity: row.quantity + 1 } : row))}><Text>+</Text></Pressable><Pressable onPress={() => setCart(c => c.filter((_, i) => i !== index))} style={{ marginStart: 'auto' }}><Text style={s.remove}>{t('Retirer', 'حذف')}</Text></Pressable></View></View></View>)}
+          <View style={[s.row, { marginTop: 13 }]}><Pressable accessibilityLabel={t('Diminuer', 'تقليل')} style={s.qtyButton} disabled={item.quantity <= 1} onPress={() => setCart(c => c.map((row, i) => i === index ? { ...row, quantity: row.quantity - 1 } : row))}><Text>−</Text></Pressable><Text style={s.label}>{item.quantity}</Text><Pressable accessibilityLabel={t('Augmenter', 'زيادة')} style={s.qtyButton} disabled={item.quantity >= 20 || !remainingSizeStock(item.product, item.color.hex, item.size, cart)} onPress={() => setCart(c => c.map((row, i) => i === index ? { ...row, quantity: row.quantity + 1 } : row))}><Text>+</Text></Pressable><Pressable onPress={() => setCart(c => c.filter((_, i) => i !== index))} style={{ marginStart: 'auto' }}><Text style={s.remove}>{t('Retirer', 'حذف')}</Text></Pressable></View></View></View>)}
         <View style={[s.row, s.totalRow]}><Text style={s.label}>{t('Sous-total produits', 'مجموع المنتجات')}</Text><Text style={s.total}>{money(subtotal)}</Text></View>
         <Text style={s.small}>{t('Hors livraison. Les frais et le montant final seront affichés dans le suivi après confirmation par la boutique.', 'بدون رسوم التوصيل. ستظهر الرسوم والمبلغ النهائي في تتبع الطلب بعد تحديدها من المتجر.')}</Text>
         <Action disabled={offline || refreshing || cart.some(item => invalidCartItem(item, cart))} title={t('Passer ma commande', 'إتمام الطلب')} onPress={() => { setCheckout(true); setError('') }}/>
@@ -222,13 +235,16 @@ function Store() {
       <SafeAreaView style={[s.root, { direction: rtl ? 'rtl' : 'ltr' }]}><View style={s.modalHeader}><Text style={s.label}>{brand.name} — {brand.tagline}</Text><Pressable accessibilityLabel={t('Fermer', 'إغلاق')} onPress={() => setSelected(null)}><Text style={s.close}>×</Text></Pressable></View>{selected && <><ScrollView contentContainerStyle={{ paddingBottom: 25 }}><Image source={{ uri: selected.image }} style={s.detailImage}/><View style={s.page}><Text style={[s.title, rtl && s.rtlText]}>{selected[`name_${lang}`]}</Text><Text style={[s.total, { marginVertical: 14 }]}>{money(selected.price)}</Text><Text style={[s.body, rtl && s.rtlText]}>{selected[`description_${lang}`]}</Text><Text style={[s.label, { marginTop: 24 }]}>{t('Couleur', 'اللون')} — {color?.[`name_${lang}`]}</Text>
         <View style={s.wrap}>{selected.colors.map(c => {
           const soldOut = !availableColorStock(selected, c.hex)
-          return <Pressable key={c.hex} accessibilityRole="button" disabled={soldOut} accessibilityState={{ disabled: soldOut, selected: color?.hex === c.hex }} accessibilityLabel={`${c[`name_${lang}`]}${soldOut ? t(' — Épuisé', ' — نفدت الكمية') : ''}`} style={[s.swatch, { backgroundColor: c.hex, opacity: soldOut ? .35 : 1 }, color?.hex === c.hex && s.selectedSwatch]} onPress={() => setColor(c)}>{soldOut && <Text style={s.soldOutColor}>×</Text>}</Pressable>
+          return <Pressable key={c.hex} accessibilityRole="button" disabled={soldOut} accessibilityState={{ disabled: soldOut, selected: color?.hex === c.hex }} accessibilityLabel={`${c[`name_${lang}`]}${soldOut ? t(' — Épuisé', ' — نفدت الكمية') : ''}`} style={[s.swatch, { backgroundColor: c.hex, opacity: soldOut ? .35 : 1 }, color?.hex === c.hex && s.selectedSwatch]} onPress={() => { setColor(c); if (!availableSizeStock(selected, c.hex, size)) setSize(''); setError('') }}>{soldOut && <Text style={s.soldOutColor}>×</Text>}</Pressable>
         })}</View>
-        <Text style={[s.label, { marginTop: 24 }]}>{selected.size_type === 'dimensions' ? t('Dimensions', 'الأبعاد') : t('Taille', 'المقاس')}</Text><View style={s.wrap}>{selected.sizes.map(value => <Pressable key={value} style={[s.size, size === value && s.selectedSize]} onPress={() => { setSize(value); setError('') }}><Text style={[s.sizeText, size === value && { color: 'white' }]}>{value}</Text></Pressable>)}</View>
+        <Text style={[s.label, { marginTop: 24 }]}>{selected.size_type === 'dimensions' ? t('Dimensions', 'الأبعاد') : t('Taille', 'المقاس')}</Text><View style={s.wrap}>{selected.sizes.map(value => {
+          const soldOut = !color || !availableSizeStock(selected, color.hex, value)
+          return <Pressable key={value} accessibilityRole="button" disabled={soldOut} accessibilityState={{ disabled: soldOut, selected: size === value && !soldOut }} accessibilityLabel={`${value}${soldOut ? t(' — Épuisé', ' — نفدت الكمية') : ''}`} style={[s.size, size === value && !soldOut && s.selectedSize, soldOut && { backgroundColor: palette.surface, borderStyle: 'dashed' }]} onPress={() => { setSize(value); setError('') }}><Text style={[s.sizeText, size === value && !soldOut && { color: 'white' }, soldOut && { textDecorationLine: 'line-through', color: palette.muted }]}>{value}</Text>{soldOut && <Text style={s.small}>{t('Épuisé', 'نفدت الكمية')}</Text>}</Pressable>
+        })}</View>
         <Text style={[s.small, { marginTop: 20 }, rtl && s.rtlText]}>{t('Paiement à la réception. Frais et délai confirmés par la boutique.', 'الدفع عند الاستلام. يؤكد المتجر الرسوم وموعد التوصيل.')}</Text>
         {profile.delivery[lang] ? <Text style={[s.body, rtl && s.rtlText]}>{profile.delivery[lang]}</Text> : null}
         {profile.returns[lang] ? <><Text style={[s.label, { marginTop: 20 }]}>{t('Retours & échanges', 'الإرجاع والاستبدال')}</Text><Text style={[s.body, rtl && s.rtlText]}>{profile.returns[lang]}</Text></> : null}
-        {error ? <Text style={s.error}>{error}</Text> : null}</View></ScrollView><View style={s.sticky}><Action title={color && availableColorStock(selected, color.hex) ? t('Ajouter au panier', 'أضف إلى السلة') : t('Épuisé', 'نفدت الكمية')} disabled={!color || !remainingColorStock(selected, color.hex, cart)} onPress={add}/></View></>}</SafeAreaView>
+        {error ? <Text style={s.error}>{error}</Text> : null}</View></ScrollView><View style={s.sticky}><Action title={color && availableColorStock(selected, color.hex) ? t('Ajouter au panier', 'أضف إلى السلة') : t('Épuisé', 'نفدت الكمية')} disabled={!color || !(size ? remainingSizeStock(selected, color.hex, size, cart) : remainingColorStock(selected, color.hex, cart))} onPress={add}/></View></>}</SafeAreaView>
     </Modal>
     <Modal visible={checkout} animationType="slide" onRequestClose={() => { if (!busy) setCheckout(false) }}>
       <SafeAreaView style={[s.root, { direction: rtl ? 'rtl' : 'ltr' }]}><View style={s.modalHeader}><Text style={s.label}>{t('La dernière étape.', 'الخطوة الأخيرة.')}</Text><Pressable disabled={busy} onPress={() => setCheckout(false)} accessibilityLabel={t('Fermer', 'إغلاق')}><Text style={s.close}>×</Text></Pressable></View><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}><Text style={[s.title, { marginBottom: 25 }, rtl && s.rtlText]}>{t('Vos coordonnées.', 'معلوماتك.')}</Text><Field rtl={rtl} label={t('Prénom', 'الاسم الأول')} autoComplete="given-name" value={customer.first_name} maxLength={80} onChangeText={v => setCustomer(c => ({ ...c, first_name: v }))}/><Field rtl={rtl} label={t('Nom', 'اسم العائلة')} autoComplete="family-name" value={customer.last_name} maxLength={80} onChangeText={v => setCustomer(c => ({ ...c, last_name: v }))}/><Field label={t('Téléphone', 'الهاتف')} keyboardType="phone-pad" autoComplete="tel" maxLength={25} value={customer.phone} onChangeText={v => setCustomer(c => ({ ...c, phone: v }))}/><Field rtl={rtl} label={t('Adresse complète, ville et code postal', 'العنوان الكامل والمدينة والرمز البريدي')} autoComplete="street-address" multiline maxLength={500} value={customer.address} onChangeText={v => setCustomer(c => ({ ...c, address: v }))}/><View style={s.payment}><Text style={s.label}>{t('Paiement à la livraison', 'الدفع عند الاستلام')}</Text><Text style={[s.small, { marginTop: 8 }]}>{t('Réglez en espèces à la réception.', 'ادفع نقداً عند الاستلام.')}</Text></View><View style={[s.row, s.totalRow]}><Text style={s.label}>{t('Sous-total produits', 'مجموع المنتجات')}</Text><Text style={s.total}>{money(subtotal)}</Text></View><Text style={s.small}>{t('Hors livraison. Consultez le suivi après confirmation des frais par la boutique pour connaître le montant final.', 'بدون رسوم التوصيل. راجع تتبع الطلب بعد تحديد الرسوم من المتجر لمعرفة المبلغ النهائي.')}</Text>{error ? <Text style={s.error}>{error}</Text> : null}<Action title={busy ? t('Confirmation…', 'جارٍ التأكيد…') : t('Confirmer ma commande', 'تأكيد الطلب')} disabled={busy} onPress={placeOrder}/></ScrollView></KeyboardAvoidingView></SafeAreaView>

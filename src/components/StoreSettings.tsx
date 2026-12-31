@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { Check, Edit3, Plus, Trash2, Truck } from 'lucide-react'
+import { Check, Edit3, Plus, Trash2, Truck, Tags, Store, FileText } from 'lucide-react'
 import { api, json } from '../api'
 import { useStore } from '../store'
 import type { Category } from '../types'
 import { BusinessSettings } from './BusinessSettings'
+import { AdminViews, AdminViewPanel } from './AdminViews'
 
 export function StoreSettings() {
   const { categories, shippingFee, refreshProducts, t, setToast } = useStore()
@@ -12,6 +13,7 @@ export function StoreSettings() {
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [view, setView] = useState<'categories' | 'delivery' | 'business' | 'policies'>('categories')
   const reset = () => { setCategory({ id: '', fr: '', ar: '' }); setEditing(false) }
   const saveFee = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError('')
@@ -42,8 +44,15 @@ export function StoreSettings() {
     finally { setBusy(false) }
   }
   return <div className="store-settings">
-    <BusinessSettings/>
+    <AdminViews id="store-settings" label={t('Réglages de la boutique', 'إعدادات المتجر')} value={view} onChange={setView} items={[
+      { value: 'categories', label: t('Catégories', 'الفئات'), icon: Tags },
+      { value: 'delivery', label: t('Tarif de livraison', 'رسوم التوصيل'), icon: Truck },
+      { value: 'business', label: t('Coordonnées', 'بيانات التواصل'), icon: Store },
+      { value: 'policies', label: t('Conditions de vente', 'شروط البيع'), icon: FileText },
+    ]}/>
     {error && <p role="alert" className="error-box form-error">{error}</p>}
+    <BusinessSettings view={view}/>
+    <AdminViewPanel id="store-settings" value="delivery" active={view === 'delivery'}>
     <section className="settings-card">
       <p className="eyebrow"><Truck size={16}/>{t('LIVRAISON', 'التوصيل')}</p>
       <h2>{t('Votre tarif, votre choix.', 'رسوم التوصيل حسب اختيارك.')}</h2>
@@ -53,6 +62,8 @@ export function StoreSettings() {
         <button className="button primary" disabled={busy}><Check size={16}/>{t('Enregistrer les frais', 'حفظ الرسوم')}</button>
       </form>
     </section>
+    </AdminViewPanel>
+    <AdminViewPanel id="store-settings" value="categories" active={view === 'categories'}>
     <section className="settings-card">
       <p className="eyebrow">{t('LE CATALOGUE', 'الكتالوج')}</p>
       <h2>{t('Vos catégories', 'فئاتك')}</h2>
@@ -68,5 +79,6 @@ export function StoreSettings() {
         <div className="editor-actions">{editing && <button type="button" className="button secondary" onClick={reset}>{t('Annuler', 'إلغاء')}</button>}<button className="button primary" disabled={busy}><Plus size={16}/>{editing ? t('Enregistrer la catégorie', 'حفظ الفئة') : t('Ajouter la catégorie', 'إضافة الفئة')}</button></div>
       </form>
     </section>
+    </AdminViewPanel>
   </div>
 }

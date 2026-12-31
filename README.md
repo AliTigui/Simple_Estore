@@ -115,8 +115,8 @@ npx eas-cli build --profile preview --platform android
 - New orders wait for a manually confirmed delivery fee. In the order editor, enter a fee (0 for free delivery) and save to publish the final payment in customer tracking. Updating customer details or status alone does not confirm a fee. **Catégories & livraison** stores an optional reference tariff that the administrator can explicitly select for an order; it is never applied automatically.
 - Product deletion preserves order snapshots and is blocked while active or delivered orders still need that product for inventory/returns.
 - Inventory, order, and delivered-sales overview.
-- **Page d’accueil**: edit the hero with French/Arabic text, photo uploads or URLs, optional mobile photos, separate desktop/mobile cropping, button labels/internal links, and optional photo captions. Desktop/mobile previews support both languages. Changes are drafts until **Publier la page d’accueil**; **Annuler les modifications** restores the last publication.
-- **Catégories & livraison → Informations de la boutique**: publish legal name, address, email, phone, and actual French/Arabic delivery and return policies. Customer pages display the published policies rather than fixed template promises.
+- **Page d’accueil**: switch between **Textes & liens**, **Photo principale**, **Photo mobile**, **Textes sur les photos**, and **Aperçu**. Edit bilingual text, photos/cropping, button links and captions one view at a time. Desktop/mobile previews support both languages. Drafts survive view changes until **Publier la page d’accueil**; **Annuler les modifications** restores the last publication.
+- **Catégories & livraison**: separate views for **Catégories**, **Tarif de livraison**, **Coordonnées**, and **Conditions de vente**. Enter legal name, address, email and phone under **Coordonnées**, and actual French/Arabic delivery and return policies under **Conditions de vente**. Drafts are kept when switching between these views. Customer pages display the published policies rather than fixed template promises.
 - Uploaded photos are restricted to JPEG, PNG and WebP, capped at 25 megapixels, oriented, stripped of metadata, and resized to a maximum 2400px edge.
 
 ### Color quantities and dimensions
@@ -128,7 +128,28 @@ In a product's editor:
 - **Type de taille** switches between standard sizes (`TU`, `XS`, `S`, `M`, `L`, `XL`, `XXL`) and **Dimensions / texte libre**. Enter one option per line, for example `24 * 46 cm` or `30 × 50 × 12 cm` (up to 20 options, 80 characters each).
 - Dimension labels appear in product selection, filters, cart, checkout, administration and tracking. Existing order labels remain unchanged if the product is edited later.
 
-Color quantities are shared across that color's size/dimension options; this is not separate stock for every color-and-size combination.
+By default, color quantities are shared across that color's size/dimension options. Enable **Gérer le stock par taille** to track each size/color combination separately:
+
+1. Select the sizes (`M`, `XL`, `XXL`, etc.) or enter dimension labels.
+2. Enable **Gérer le stock par taille** under **Tailles et dimensions**.
+3. Enter each size's physical quantity under each color. **0** displays **Épuisé** and disables that size for the selected color. Color and product totals are calculated automatically.
+
+For example, black XL can have 0 units while white XL has 3. Changing color refreshes the size choices. Web/native cart quantities and backend checkout enforce the specific size/color limit, including simultaneous checkouts. Reservations reduce availability; delivery deducts that exact size, cancellation releases its reservation, and a delivered return restores its quantity once.
+
+Existing products retain their current inventory mode until you enable size stock and allocate it. A single-size color can reuse its existing total; for multiple sizes, enter the actual split while covering existing reservations. Sizes tied to active or delivered orders must remain present while size stock is enabled so delivery/returns can update them. Disabling size stock returns to shared color totals and discards the old size allocation.
+
+### Customer history and phone blocking
+
+Open **Clients** in `/admin`, search by name or phone, and choose **Voir le dossier**. The order editor also offers **Historique de ce client**.
+
+- Orders are grouped by normalized phone. Local Algerian numbers, `+213`, `00213`, country-code-only formatting, and Arabic digits identify the same customer. Names previously used on orders remain searchable.
+- Each dossier shows delivered, returned, cancelled, active, and total orders, plus explicitly recorded parcel refusals. **Gérer la commande** opens the order editor for status changes, a private incident reason, and a private order note.
+- Returns and cancellations are not automatically treated as refusals. Record the actual reason: refused parcel, unreachable customer, requested cancellation, damaged/wrong item, or another incident.
+- Set the manual assessment to **À évaluer**, **Bon historique**, **À surveiller**, or **Bloqué**, and save private notes. The latest 50 assessment/note changes show their administrator and time.
+- **Bloquer ce numéro** prevents new checkouts from that phone on both web and native clients. **Débloquer ce numéro** restores checkout and resets the assessment to **À évaluer**. Existing orders remain manageable, and a completed checkout retry still returns its original order.
+- Customer history, assessments, and notes require staff access. Checkout and tracking responses exclude these private fields. Lists and order histories paginate at 20 entries.
+
+This store uses guest checkout: blocking applies to the supplied phone number rather than a customer login account.
 
 Migration `0002_inventory_categories` preserves existing orders and converts old checkout deductions for pending/preparing/shipped orders into reservations. Already delivered orders stay deducted. Uploaded images persist in the `django-media` Docker volume, served by Nginx; local development uses `backend/media/`.
 
@@ -141,6 +162,10 @@ The former editorial section below the products and its navigation link have bee
 Migration `0005_checkout_attempt` adds transactional checkout deduplication. Migration `0006_landing_copy` replaces only untouched default hero copy; customized merchant content is preserved.
 
 Migration `0007_color_stock_dimensions` adds the product inventory/sizing modes and expands order size labels. It preserves existing stock totals, reservations, colors and order history.
+
+Migration `0008_customer_history` groups existing orders by normalized phone and creates private review/incident fields. Existing order details and inventory are preserved; customers start at **À évaluer**, with no automatic blocks.
+
+Migration `0009_size_stock` adds the optional size-inventory mode, disabled for existing products. With it enabled, each color stores a `size_stock` map keyed by size label; product responses also supply calculated `size_reserved` and `size_available_stock` maps. Existing stock, reservations, and order snapshots are preserved.
 
 ## API
 
@@ -165,8 +190,13 @@ Migration `0007_color_stock_dimensions` adds the product inventory/sizing modes 
 | GET | `/api/admin/orders/{id}/` | Staff |
 | PATCH | `/api/admin/orders/{id}/status/` | Staff + CSRF |
 | PATCH | `/api/admin/orders/{id}/` | Staff + CSRF |
+| GET | `/api/admin/customers/` | Staff |
+| GET / PATCH | `/api/admin/customers/{id}/` | Staff / Staff + CSRF write |
+| GET | `/api/admin/customers/{id}/orders/` | Staff |
 
 Order listing accepts `status`, `search`, `from`, and `to` query parameters (dates: `YYYY-MM-DD`, Algeria timezone). Product responses include `stock` (physical), `reserved`, and `available_stock`.
+
+Customer listing accepts `search`, `review_status` (`normal`, `good`, `watch`, `blocked`), and `page`. Customer PATCH accepts only `review_status` and `notes`; names and phones come from orders. Private order PATCH fields are `incident_reason` and `staff_note`. Blocked checkout returns HTTP 403 with `code: "phone_blocked"` before reserving inventory.
 
 Landing PUT replaces the complete `hero` and `editorial` document returned by GET. Both languages require a title; optional text may be blank. Image positions are percentages (0–100). Button links must target `/`, `/boutique` (including filters), or a `/produit/{id}/…` page. Image uploads accept the optional multipart field `purpose=landing` (default: `products`).
 
@@ -211,7 +241,7 @@ The browser suite covers catalog search/filtering, favorites, French/Arabic swit
 
 The backend suite covers manual delivery confirmation, order editing/filtering, image validation/uploads, category management, reservations, overselling, delivery/return idempotency, migration of existing inventory, phone normalization, privacy, authentication, and CSRF. PostgreSQL also runs concurrent checkout and repeated delivery/return tests. Landing tests cover staff-only publication, CSRF, bilingual persistence, invalid content rejection, uploads, draft isolation/undo, responsive previews, and the rendered storefront branding audit.
 
-The current build passed **49 PostgreSQL tests** and **16 deployed browser tests**, including per-color stock, custom dimensions, concurrent checkout, delivery/returns, lost-response retries, policy publication, unavailable photos/APIs, and service-worker privacy. Web/mobile type checks and the Android bundle export passed. An isolated production stack was checked with local HTTPS for secure cookies, CSRF, redirects, readiness and an empty initial catalog. Public-domain certificate issuance and native device/store acceptance still depend on the deployment environment.
+The current build passed **77 PostgreSQL tests** and **19 deployed browser tests**, including size/color quantities, sold-out choices, saved-cart stock changes, concurrent size checkout/delivery/returns, customer-history migration/search, staff-only privacy, CSRF, phone blocking/unblocking, French/Arabic administration, custom dimensions, lost-response retries, policy publication, unavailable photos/APIs, and service-worker privacy. Web/mobile type checks and the Android bundle export passed. An isolated production stack was checked with local HTTPS for secure cookies, CSRF, redirects, readiness and an empty initial catalog. Public-domain certificate issuance and native device/store acceptance still depend on the deployment environment.
 
 ## Project layout
 

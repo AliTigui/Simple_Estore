@@ -1,4 +1,5 @@
 import secrets
+from django.conf import settings
 from django.db import models
 
 
@@ -37,6 +38,7 @@ class Product(models.Model):
     sizes = models.JSONField(default=list)
     size_type = models.CharField(max_length=12, choices=[("standard", "Tailles standard"), ("dimensions", "Dimensions / texte")], default="standard")
     stock_by_color = models.BooleanField(default=False)
+    stock_by_size = models.BooleanField(default=False)
     stock = models.PositiveIntegerField(default=0)
     reserved = models.PositiveIntegerField(default=0, editable=False)
 
@@ -59,12 +61,39 @@ class Product(models.Model):
         return self.name_fr
 
 
+class Customer(models.Model):
+    REVIEW_STATUSES = [("normal", "À évaluer"), ("good", "Bon historique"), ("watch", "À surveiller"), ("blocked", "Bloqué")]
+    phone = models.CharField(max_length=25, unique=True)
+    first_name = models.CharField(max_length=80)
+    last_name = models.CharField(max_length=80)
+    review_status = models.CharField(max_length=12, choices=REVIEW_STATUSES, default="normal")
+    notes = models.TextField(max_length=2000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.first_name} {self.last_name} — {self.phone}"
+
+
+class CustomerActivity(models.Model):
+    customer = models.ForeignKey(Customer, related_name="activities", on_delete=models.CASCADE)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    previous_status = models.CharField(max_length=12)
+    review_status = models.CharField(max_length=12)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+
 class Order(models.Model):
     STATUSES = [("pending", "Confirmée"), ("preparing", "En préparation"), ("shipped", "Expédiée"), ("delivered", "Livrée"), ("cancelled", "Annulée"), ("returned", "Retournée")]
     reference = models.CharField(max_length=20, default=order_reference, unique=True, editable=False)
     first_name = models.CharField(max_length=80)
     last_name = models.CharField(max_length=80)
     phone = models.CharField(max_length=25)
+    customer = models.ForeignKey(Customer, null=True, blank=True, related_name="orders", on_delete=models.SET_NULL)
     address = models.TextField(max_length=500)
     status = models.CharField(max_length=20, choices=STATUSES, default="pending")
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
@@ -72,6 +101,13 @@ class Order(models.Model):
     shipping_confirmed = models.BooleanField(default=False)
     total = models.DecimalField(max_digits=10, decimal_places=2)
     tracking_number = models.CharField(max_length=100, blank=True)
+    INCIDENT_REASONS = [
+        ("", "Aucun motif renseigné"), ("refused", "Colis refusé"),
+        ("unreachable", "Client injoignable"), ("customer_cancelled", "Annulation demandée"),
+        ("damaged", "Article endommagé"), ("wrong_item", "Article incorrect"), ("other", "Autre"),
+    ]
+    incident_reason = models.CharField(max_length=24, choices=INCIDENT_REASONS, blank=True)
+    staff_note = models.TextField(max_length=2000, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

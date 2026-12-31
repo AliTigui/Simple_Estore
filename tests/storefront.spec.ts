@@ -220,9 +220,11 @@ test('admin uploads photos, adds categories, sets fees, filters orders and handl
   const headers = { 'X-CSRFToken': csrf }
   try {
     await page.getByRole('button', { name: 'Catégories & livraison' }).click()
+    await page.getByRole('tab', { name: 'Tarif de livraison', exact: true }).click()
     await page.getByLabel('Tarif de livraison de référence (DA)').fill('650')
     await page.getByRole('button', { name: 'Enregistrer les frais' }).click()
     await expect(page.locator('.toast')).toContainText('Frais de livraison enregistrés')
+    await page.getByRole('tab', { name: 'Catégories', exact: true }).click()
     await page.getByLabel('Identifiant de catégorie').fill(categoryId)
     await page.getByLabel('Nom de catégorie en français').fill('Vestes E2E')
     await page.getByLabel('Nom de catégorie en arabe').fill('سترات تجريبية')

@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.db import transaction
-from django.db.models import F, Q, Prefetch
+from django.db.models import F, Q, Prefetch, Count, Max, Exists, OuterRef
 from django.core.files.storage import default_storage
 from django.utils.dateparse import parse_date
 from django.middleware.csrf import get_token
@@ -17,15 +17,19 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework.pagination import PageNumberPagination
 from .models import Category, Product, Order, OrderItem, StoreSetting, CheckoutAttempt
 from .serializers import ProductSerializer, CheckoutSerializer, OrderSerializer, TrackingSerializer, CategorySerializer, DeliverySerializer, ImageUploadSerializer, AdminOrderSerializer, LandingSerializer
-from .inventory import ACTIVE, update_order, reserved_by_color
+from .inventory import ACTIVE, update_order, reserved_by_color, reserved_by_size
 from .landing import landing_content
 from .serializers import StoreProfileSerializer
 import json
 from io import BytesIO
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps
+from .models import Customer, CustomerActivity
+from .customers import customer_for_order
+from .serializers import AdminOrderReadSerializer, CustomerSerializer, CustomerActivitySerializer, normalize_phone
 
 
 class ProductViewSet(viewsets.ModelViewSet):
@@ -37,7 +41,7 @@ class ProductViewSet(viewsets.ModelViewSet):
         if self.action in ("list", "retrieve"):
             queryset = queryset.prefetch_related(Prefetch(
                 "orderitem_set",
-                queryset=OrderItem.objects.filter(order__status__in=ACTIVE).only("product_id", "quantity", "color"),
+                queryset=OrderItem.objects.filter(order__status__in=ACTIVE).only("product_id", "quantity", "color", "size"),
                 to_attr="active_color_items",
             ))
         return queryset
@@ -191,12 +195,15 @@ class CheckoutView(APIView):
                 return Response({"detail": "Cette tentative correspond à une autre commande. Actualisez votre panier."}, status=409)
             if attempt.order_id:
                 return Response(OrderSerializer(attempt.order).data, status=200)
+        customer = customer_for_order(data["phone"], data["first_name"], data["last_name"], enforce_block=True)
         lines = data.pop("items")
         quantities = Counter()
         color_quantities = Counter()
+        size_quantities = Counter()
         for line in lines:
             quantities[line["product_id"]] += line["quantity"]
             color_quantities[(line["product_id"], line["color_hex"])] += line["quantity"]
+            size_quantities[(line["product_id"], line["color_hex"], line["size"])] += line["quantity"]
         products = {p.id: p for p in Product.objects.select_for_update().filter(id__in=quantities).order_by("id")}
         for pid, quantity in quantities.items():
             product = products.get(pid)
@@ -208,6 +215,13 @@ class CheckoutView(APIView):
                     hex_code = color["hex"].lower()
                     if color_quantities[(pid, hex_code)] > color.get("stock", 0) - reservations[hex_code]:
                         raise ValidationError({"detail": "Stock insuffisant pour la couleur sélectionnée. Actualisez votre panier."})
+            if product.stock_by_size:
+                reservations = reserved_by_size(product)
+                for color in product.colors:
+                    for size in product.sizes:
+                        key = (color["hex"].lower(), size)
+                        if size_quantities[(pid, *key)] > color["size_stock"].get(size, 0) - reservations[key]:
+                            raise ValidationError({"detail": "Stock insuffisant pour la taille et la couleur sélectionnées. Actualisez votre panier."})
         subtotal = Decimal("0")
         order_items = []
         for line in lines:
@@ -220,7 +234,7 @@ class CheckoutView(APIView):
         shipping = Decimal("0")
         if subtotal > Decimal("99990000.00"):
             raise ValidationError({"detail": "Le montant de la commande dépasse la limite autorisée."})
-        order = Order.objects.create(**data, subtotal=subtotal, shipping=shipping, total=subtotal + shipping)
+        order = Order.objects.create(**data, customer=customer, subtotal=subtotal, shipping=shipping, total=subtotal + shipping)
         for item in order_items:
             item.order = order
         OrderItem.objects.bulk_create(order_items)
@@ -241,7 +255,9 @@ class TrackingView(APIView):
     def post(self, request):
         serializer = TrackingSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        order = Order.objects.filter(reference=serializer.validated_data["reference"].strip().upper(), phone=serializer.validated_data["phone"]).first()
+        order = Order.objects.filter(reference=serializer.validated_data["reference"].strip().upper()).filter(
+            Q(phone=serializer.validated_data["phone"]) | Q(customer__phone=serializer.validated_data["phone"]),
+        ).first()
         if not order:
             return Response({"detail": "Aucune commande trouvée. Vérifiez votre référence et votre téléphone."}, status=404)
         data = OrderSerializer(order).data
@@ -253,7 +269,7 @@ class TrackingView(APIView):
 class AdminOrderViewSet(viewsets.GenericViewSet):
     permission_classes = [IsAdminUser]
     queryset = Order.objects.prefetch_related("items").all()
-    serializer_class = OrderSerializer
+    serializer_class = AdminOrderReadSerializer
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -277,10 +293,10 @@ class AdminOrderViewSet(viewsets.GenericViewSet):
         return queryset
 
     def list(self, request):
-        return Response(OrderSerializer(self.get_queryset(), many=True).data)
+        return Response(AdminOrderReadSerializer(self.get_queryset(), many=True).data)
 
     def retrieve(self, request, pk=None):
-        return Response(OrderSerializer(self.get_object()).data)
+        return Response(AdminOrderReadSerializer(self.get_object()).data)
 
     @transaction.atomic
     def partial_update(self, request, pk=None):
@@ -288,8 +304,81 @@ class AdminOrderViewSet(viewsets.GenericViewSet):
         serializer = AdminOrderSerializer(order, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         update_order(order, serializer.validated_data)
-        return Response(OrderSerializer(order).data)
+        return Response(AdminOrderReadSerializer(order).data)
 
     @action(detail=True, methods=["patch"], url_path="status")
     def update_status(self, request, pk=None):
         return self.partial_update(request, pk)
+
+
+class CustomerPagination(PageNumberPagination):
+    page_size = 20
+
+
+class AdminCustomerViewSet(viewsets.GenericViewSet):
+    permission_classes = [IsAdminUser]
+    serializer_class = CustomerSerializer
+    pagination_class = CustomerPagination
+    queryset = Customer.objects.all()
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        # Search aliases from historical orders without changing aggregate counts.
+        search = self.request.query_params.get("search", "").strip()[:200] if self.action == "list" else ""
+        if search:
+            try:
+                phone = normalize_phone(search)
+            except ValidationError:
+                phone = search
+            matched = Q(phone__icontains=phone)
+            names = Q()
+            historical_names = Q()
+            for word in search.split():
+                names &= Q(first_name__icontains=word) | Q(last_name__icontains=word)
+                historical_names &= Q(first_name__icontains=word) | Q(last_name__icontains=word)
+            historical = Order.objects.filter(customer_id=OuterRef("pk")).filter(historical_names)
+            queryset = queryset.annotate(name_match=Exists(historical)).filter(matched | names | Q(name_match=True))
+        review_status = self.request.query_params.get("review_status") if self.action == "list" else None
+        if review_status:
+            if review_status not in dict(Customer.REVIEW_STATUSES):
+                raise ValidationError({"review_status": "État client invalide."})
+            queryset = queryset.filter(review_status=review_status)
+        return queryset.annotate(
+            total_orders=Count("orders"),
+            delivered_orders=Count("orders", filter=Q(orders__status="delivered")),
+            returned_orders=Count("orders", filter=Q(orders__status="returned")),
+            cancelled_orders=Count("orders", filter=Q(orders__status="cancelled")),
+            active_orders=Count("orders", filter=Q(orders__status__in=ACTIVE)),
+            refused_orders=Count("orders", filter=Q(orders__incident_reason="refused")),
+            last_order_at=Max("orders__created_at"),
+        ).order_by(F("last_order_at").desc(nulls_last=True), "-pk")
+
+    def list(self, request):
+        page = self.paginate_queryset(self.get_queryset())
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
+    def retrieve(self, request, pk=None):
+        customer = self.get_object()
+        data = self.get_serializer(customer).data
+        data["activities"] = CustomerActivitySerializer(customer.activities.select_related("actor")[:50], many=True).data
+        return Response(data)
+
+    @transaction.atomic
+    def partial_update(self, request, pk=None):
+        customer = Customer.objects.select_for_update().get(pk=self.get_object().pk)
+        serializer = self.get_serializer(customer, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        previous_status, previous_notes = customer.review_status, customer.notes
+        serializer.save()
+        if (previous_status, previous_notes) != (customer.review_status, customer.notes):
+            CustomerActivity.objects.create(
+                customer=customer, actor=request.user, previous_status=previous_status,
+                review_status=customer.review_status, notes=customer.notes,
+            )
+        return self.retrieve(request, pk)
+
+    @action(detail=True, methods=["get"])
+    def orders(self, request, pk=None):
+        customer = self.get_object()
+        page = self.paginate_queryset(customer.orders.prefetch_related("items").order_by("-created_at", "-pk"))
+        return self.get_paginated_response(AdminOrderReadSerializer(page, many=True).data)
