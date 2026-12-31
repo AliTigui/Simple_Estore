@@ -65,8 +65,6 @@ export default function App() {
         <StoreLink className="wordmark" href="/" aria-label={`${brand.name} — ${t('accueil', 'الرئيسية')}`}><BrandLogo/></StoreLink>
         <nav className="desktop-nav" aria-label={t('Navigation principale', 'القائمة الرئيسية')}>
           <StoreLink className={page === 'shop' && gender === 'all' ? 'active' : ''} href="/boutique">{t('La boutique', 'المتجر')}</StoreLink>
-          <StoreLink href="/boutique?tri=new">{t('Nouveautés', 'الجديد')}</StoreLink>
-          <button onClick={() => setOverlay('tracking')}>{t('Suivi de commande', 'تتبع الطلب')}</button>
         </nav>
         <div className="header-actions">
           <button className="language-switch" onClick={() => setLang(lang === 'fr' ? 'ar' : 'fr')} aria-label={t('Passer en arabe', 'التبديل إلى الفرنسية')}><Globe2 size={15}/><span>{t('FR', 'عربي')}</span><ChevronDown size={11}/></button>
@@ -79,9 +77,7 @@ export default function App() {
       </div>
       {mobileMenu && <nav className="mobile-menu">
         <StoreLink href="/boutique">{t('Toute la boutique', 'كل المتجر')}<ArrowUpRight size={18}/></StoreLink>
-        <StoreLink href="/boutique?tri=new">{t('Nouveautés', 'الجديد')}<ArrowUpRight size={18}/></StoreLink>
         <button onClick={() => { setOverlay('favorites'); setMobileMenu(false) }}>{t('Mes favoris', 'المفضلة')}<Heart size={18}/></button>
-        <button onClick={() => { setOverlay('tracking'); setMobileMenu(false) }}>{t('Suivre ma commande', 'تتبع طلبي')}<PackageCheck size={18}/></button>
       </nav>}
     </header>
 

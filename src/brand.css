@@ -20,6 +20,7 @@ input,select,textarea { color: var(--ink); background-color: #fffcfe; border-col
 input::placeholder,textarea::placeholder { color: #98869a; }
 input[type=range],input[type=checkbox] { accent-color: var(--accent); }
 .site-header { background: #fdf9fcf5; }
+.header-actions .tracking-header { display: inline-flex; }
 .site-header .wordmark,.footer-brand .wordmark { padding: 0; line-height: 1; letter-spacing: 0; flex-shrink: 0; }
 .brand-lockup { display: flex; align-items: center; gap: 12px; direction: ltr; color: var(--brand); }
 .brand-lockup>img { width: 66px; height: 52px; object-fit: contain; flex-shrink: 0; }
@@ -269,4 +270,9 @@ img.image-unavailable { object-fit: contain !important; object-position: center 
   .brand-lockup { gap: 5px; }
   .brand-lockup>img { width: 30px; height: 24px; }
   .brand-lettering strong { font-size: 18px; }
+}
+@media(max-width:350px) {
+  .header-actions { gap: 3px; }
+  .header-actions .language-switch>span,.header-actions .header-divider { display: none; }
+  .brand-lettering strong { font-size: 16px; }
 }
